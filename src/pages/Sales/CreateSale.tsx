@@ -51,6 +51,11 @@ const CreateSale: React.FC = () => {
     const id = p.id_product ?? p.id
     const price = p.price ?? p.unit_price ?? p.cost ?? 0
     const stock = Number(p.stock ?? 0)
+    const isActive = typeof (p.is_active ?? p.isActive) === 'boolean' ? (p.is_active ?? p.isActive) : true
+    if (!isActive) {
+      showError('Producto desactivado', 'Este producto no está disponible para la venta')
+      return
+    }
     if (stock <= 0) {
       showError('Producto no disponible', 'Este producto no tiene stock disponible')
       return
@@ -91,9 +96,14 @@ const CreateSale: React.FC = () => {
       const newItems = [...prev]
       const target = newItems[idx]
       const prod = products.find(p => (p.id_product ?? p.id) === (target.productId ?? target.idProduct ?? target.id_product))
+      const isActive = typeof (prod?.is_active ?? prod?.isActive) === 'boolean' ? (prod?.is_active ?? prod?.isActive) : true
       const maxStock = Number(prod?.stock ?? 0)
       let desired = Number(qty)
       if (Number.isNaN(desired) || desired < 1) desired = 1
+      if (!isActive) {
+        showError('Producto desactivado', 'Este producto fue desactivado y se ha removido del carrito')
+        return newItems.filter((_, i) => i !== idx)
+      }
       if (maxStock <= 0) {
         showError('Producto no disponible', 'Este producto no tiene stock')
         desired = 1
@@ -115,6 +125,8 @@ const CreateSale: React.FC = () => {
       for (const it of items) {
         const prod = products.find(p => (p.id_product ?? p.id) === (it.id_product ?? it.productId ?? it.idProduct))
         const available = Number(prod?.stock ?? 0)
+        const isActive = typeof (prod?.is_active ?? prod?.isActive) === 'boolean' ? (prod?.is_active ?? prod?.isActive) : true
+        if (!isActive) throw new Error(`El producto ${prod?.name ?? it.id_product} está desactivado`)
         if (available <= 0) throw new Error(`El producto ${prod?.name ?? it.id_product} no está disponible`)
         if ((it.quantity ?? 0) > available) throw new Error(`Cantidad solicitada para ${prod?.name ?? it.id_product} supera el stock disponible (${available})`)
       }
@@ -147,7 +159,8 @@ const CreateSale: React.FC = () => {
     } catch (err: any) {
       closeLoading()
       setLoading(false)
-      showError('Error', err?.message || 'Error registrando venta')
+      const serverMsg = err?.response?.data?.message || err?.response?.data?.error || err?.message
+      showError('Error', serverMsg || 'Error registrando venta')
     } finally {
       setLoading(false)
     }
@@ -210,7 +223,8 @@ const CreateSale: React.FC = () => {
                     })
                     .map((p: any) => {
                     const stock = Number(p.stock ?? 0)
-                    const unavailable = stock <= 0
+                    const isActive = typeof (p.is_active ?? p.isActive) === 'boolean' ? (p.is_active ?? p.isActive) : true
+                    const unavailable = stock <= 0 || !isActive
                     const inCart = items.some(it => (it.id_product ?? it.productId ?? it.idProduct) === (p.id_product ?? p.id))
                     return (
                       <div
@@ -222,7 +236,7 @@ const CreateSale: React.FC = () => {
                         <div className="flex-1">
                           <div className="font-medium text-sm text-foreground">{p.name}</div>
                           <div className={`text-xs mt-1 ${unavailable ? 'text-destructive font-medium' : 'text-foreground/60'}`}>
-                            {unavailable ? 'Sin stock' : `Stock: ${p.stock ?? '-'}`}
+                            {!isActive ? 'Desactivado' : (unavailable ? 'Sin stock' : `Stock: ${p.stock ?? '-'}`)}
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-2">
@@ -230,18 +244,18 @@ const CreateSale: React.FC = () => {
                           <Button
                             disabled={unavailable || loading || Boolean(addingIds[String(p.id_product ?? p.id)]) || inCart}
                             size="sm"
-                            variant={unavailable ? 'outline' : 'default'}
+                            variant={!isActive ? 'secondary' : (unavailable ? 'outline' : 'default')}
                             className="h-8 text-xs"
                             onClick={() => addItem(p)}
                           >
-                            {unavailable ? 'Agotado' : (
+                            {!isActive ? 'No disponible' : (unavailable ? 'Agotado' : (
                               inCart ? 'En carrito' : (
                                 <>
                                   <Plus className="w-3 h-3 mr-1" />
                                   Agregar
                                 </>
                               )
-                            )}
+                            ))}
                           </Button>
                         </div>
                       </div>

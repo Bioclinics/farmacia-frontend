@@ -16,6 +16,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Tags,
+  ClipboardList,
 } from 'lucide-react'
 
 interface SidebarLink {
@@ -47,6 +48,7 @@ const Sidebar: React.FC = () => {
     { name: 'Tipos de Productos', icon: <Settings className="w-5 h-5" />, key: 'tipos-productos', to: '/tipos-productos', section: 'admin' },
     { name: 'Laboratorios', icon: <Settings className="w-5 h-5" />, key: 'laboratorios', to: '/laboratorios', section: 'admin' },
     { name: 'Marcas', icon: <Tags className="w-5 h-5" />, key: 'marcas', to: '/marcas', section: 'admin' },
+    { name: 'Logs de auditoría', icon: <ClipboardList className="w-5 h-5" />, key: 'auditoria', to: '/auditoria', section: 'admin' },
   ]
 
   const handleLogout = () => {

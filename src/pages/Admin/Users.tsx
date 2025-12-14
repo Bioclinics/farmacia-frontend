@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { usersApi } from '../../services/api/users'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '../../components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '../../components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
 import { Card } from '../../components/ui/card'
 import { Badge } from '../../components/ui/badge'
@@ -240,6 +240,7 @@ const Users: React.FC = () => {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar usuario' : 'Nuevo usuario'}</DialogTitle>
+            <DialogDescription>Completa los campos requeridos para guardar los cambios.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
