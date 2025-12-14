@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
 import { Card } from '../../components/ui/card'
 import { Badge } from '../../components/ui/badge'
-import { confirmDelete, showError, showToast, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
+import { confirmDelete, showError, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
 import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Search, Loader2 } from 'lucide-react'
 
 const Users: React.FC = () => {

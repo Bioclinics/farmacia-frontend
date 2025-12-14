@@ -357,10 +357,6 @@ const Exits: React.FC = () => {
     }
   }
 
-  const formatCurrency = (value: number | string) => {
-    return `Bs ${Number(value).toFixed(2)}`
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">

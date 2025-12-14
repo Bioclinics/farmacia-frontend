@@ -14,6 +14,7 @@ export const productTypesApi = {
   create: (payload: any) => client.post('/product-types', payload).then(r => r.data),
   update: (id: string | number, payload: any) => client.put(`/product-types/${id}`, payload).then(r => r.data),
   remove: (id: string | number) => client.delete(`/product-types/${id}`).then(r => r.data),
+  listSubtypes: (typeId: string | number, params?: any) => client.get(`/product-types/${typeId}/subtypes`, { params }).then(r => r.data),
 }
 
 export const brandsApi = {

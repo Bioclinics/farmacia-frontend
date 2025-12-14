@@ -18,7 +18,7 @@ import {
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
-import { confirmDelete, showError, showToast, showSuccess } from '../../lib/sweet-alert'
+import { confirmDelete, showError, showSuccess } from '../../lib/sweet-alert'
 import { Trash2, Edit2, Plus } from 'lucide-react'
 
 const ProductTypes: React.FC = () => {
