@@ -487,6 +487,7 @@ const ProductList: React.FC = () => {
 									<TableHead>Laboratorio</TableHead>
 									<TableHead className="text-center">Principios activos</TableHead>
 									<TableHead className="text-right">Precio</TableHead>
+									<TableHead className="text-right">Unidades por paquete</TableHead>
 									<TableHead className="text-right">Stock</TableHead>
 									<TableHead className="text-center">Estado</TableHead>
 									<TableHead className="text-center">Acciones</TableHead>
@@ -518,6 +519,7 @@ const ProductList: React.FC = () => {
 										const normalizedType = (prodType ?? '').toString().toLowerCase()
 										const subtypeName = p.subtype?.name ?? p.subtypeName ?? (normalizedType === 'medicamento' ? 'Sin subtipo' : 'N/A')
 										const prodPrice = typeof p.price !== 'undefined' ? `Bs ${Number(p.price).toFixed(2)}` : '-'
+										const unitsPerPackage = Number(p.units_per_package ?? p.unitsPerPackage ?? 1) || 1
 										const prodStock = Number(p.stock ?? p.quantity ?? 0)
 										const isActive = typeof p.is_active !== 'undefined' ? p.is_active : Boolean(p.isActive)
 										const compositions = Array.isArray(p.productCompositions)
@@ -557,6 +559,11 @@ const ProductList: React.FC = () => {
 													)}
 												</TableCell>
 												<TableCell className="text-right font-medium">{prodPrice}</TableCell>
+												<TableCell className="text-right">
+													<Badge variant="outline">
+														{unitsPerPackage} unid.
+													</Badge>
+												</TableCell>
 												<TableCell className="text-right">
 													<Badge variant={prodStock > 0 ? 'default' : 'destructive'}>
 														{prodStock} unid.
@@ -1007,6 +1014,9 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 	const [subtypes, setSubtypes] = useState<any[]>([])
 	const [subtypesLoading, setSubtypesLoading] = useState(false)
 	const [formLoading, setFormLoading] = useState(false)
+	const [unitsPerPackage, setUnitsPerPackage] = useState(
+		initial?.units_per_package ?? initial?.unitsPerPackage ?? ''
+	)
 	const [compositionOptions, setCompositionOptions] = useState<CompositionOption[]>([])
 	const [compositionOptionsLoading, setCompositionOptionsLoading] = useState(false)
 	const [compositionSearch, setCompositionSearch] = useState('')
@@ -1017,6 +1027,12 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 	)
 	const selectedIds = new Set(selectedCompositions.map(item => item.id))
 	const selectedMap = new Map(selectedCompositions.map(item => [item.id, item]))
+
+	const selectedType = types.find((t: any) => String(t.id_type ?? t.id) === String(typeId))
+	const selectedSubtype = subtypes.find((s: any) => String(s.id_subtype ?? s.id) === String(subtypeId))
+	const isPillMedicine =
+		(selectedType?.name ?? '').toString().toLowerCase() === 'medicamento' &&
+		(selectedSubtype?.name ?? '').toString().toLowerCase() === 'pastilla'
 
 	useEffect(() => {
 		setTypesLoading(true)
@@ -1191,6 +1207,16 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 			return
 		}
 
+		let normalizedUnitsPerPackage: number | undefined
+		if (isPillMedicine) {
+			const parsed = Number(unitsPerPackage || 0)
+			if (!Number.isInteger(parsed) || parsed < 1) {
+				showError('Valor inválido', 'Las unidades por paquete deben ser un entero mayor o igual a 1')
+				return
+			}
+			normalizedUnitsPerPackage = parsed
+		}
+
 		const payload: any = {
 			name: name.trim(),
 			price: numPrice,
@@ -1201,6 +1227,11 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 		}
 
 		payload.idSubtype = subtypes.length > 0 ? Number(subtypeId) : null
+
+		// Solo enviar unitsPerPackage cuando aplique (Medicamento + Pastilla)
+		if (isPillMedicine && normalizedUnitsPerPackage !== undefined) {
+			payload.unitsPerPackage = normalizedUnitsPerPackage
+		}
 
 		if (!isEditing && selectedCompositions.length > 0) {
 			payload.compositions = selectedCompositions.map(item => ({
@@ -1234,6 +1265,25 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 					<Input id="stock" type="number" step="1" placeholder="0" value={stock} onChange={e => setStock(e.target.value)} disabled={formLoading} />
 				</div>
 			</div>
+
+			{isPillMedicine && (
+				<div className="space-y-2">
+					<Label htmlFor="unitsPerPackage">Unidades por paquete *</Label>
+					<Input
+						id="unitsPerPackage"
+						type="number"
+						min={1}
+						step={1}
+						placeholder="1"
+						value={unitsPerPackage}
+						onChange={e => setUnitsPerPackage(e.target.value)}
+						disabled={formLoading}
+					/>
+					<p className="text-xs text-muted-foreground">
+						Solo aplica para medicamentos de tipo Pastilla. Si no se muestra este campo, el sistema asumirá 1 unidad por paquete.
+					</p>
+				</div>
+			)}
 
 			<div className="space-y-2">
 				<Label htmlFor="type">Tipo de Producto *</Label>

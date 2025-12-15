@@ -47,6 +47,48 @@ const CreateSale: React.FC = () => {
     }
   }, [user])
 
+  // Helpers to work with pill/medicine products and pricing on the UI only
+  const getProductForItem = (it: any) =>
+    products.find(p => (p.id_product ?? p.id) === (it.productId ?? it.id_product ?? it.idProduct))
+
+  const isPillMedicineProduct = (product: any | undefined) => {
+    if (!product) return false
+    const typeName = (product.productType?.name ?? product.typeName ?? '').toString().toLowerCase()
+    const subtypeName = (product.subtype?.name ?? product.subtypeName ?? '').toString().toLowerCase()
+    const unitsPerPackage = Number(product.units_per_package ?? product.unitsPerPackage ?? 1)
+    return typeName === 'medicamento' && subtypeName === 'pastilla' && unitsPerPackage > 1
+  }
+
+  const getUnitsPerPackage = (product: any | undefined) => {
+    const raw = Number(product?.units_per_package ?? product?.unitsPerPackage ?? 1)
+    return !Number.isFinite(raw) || raw <= 0 ? 1 : raw
+  }
+
+  const getEffectiveUnitPrice = (it: any): number => {
+    const product = getProductForItem(it)
+    const fallbackBase = Number(it.price ?? 0)
+    if (!product) {
+      return Number.isFinite(fallbackBase) ? Number(fallbackBase.toFixed(2)) : 0
+    }
+
+    const basePrice = Number(product.price ?? it.price ?? 0)
+    const safeBase = Number.isFinite(basePrice) ? basePrice : 0
+
+    if (!isPillMedicineProduct(product)) {
+      return Number(Number(safeBase).toFixed(2))
+    }
+
+    const mode = it.saleMode === 'UNIT' || it.saleMode === 'PACKAGE' ? it.saleMode : 'PACKAGE'
+    const unitsPerPackage = getUnitsPerPackage(product)
+
+    if (mode === 'UNIT') {
+      const unit = unitsPerPackage > 0 ? safeBase / unitsPerPackage : safeBase
+      return Number(unit.toFixed(2))
+    }
+
+    return Number(safeBase.toFixed(2))
+  }
+
   const addItem = (p: any) => {
     const id = p.id_product ?? p.id
     const price = p.price ?? p.unit_price ?? p.cost ?? 0
@@ -83,7 +125,8 @@ const CreateSale: React.FC = () => {
         showError('Producto en carrito', 'Este producto ya está en el carrito. Ajusta la cantidad desde el panel del carrito.')
         return prev
       }
-      return [...prev, { productId: id, idProduct: id, id_product: id, quantity: 1, price, unit_price: price }]
+      // saleMode es solo visual ("PACKAGE" | "UNIT") y no se envía al backend
+      return [...prev, { productId: id, idProduct: id, id_product: id, quantity: 1, price, unit_price: price, saleMode: 'PACKAGE' }]
     })
   }
 
@@ -130,7 +173,10 @@ const CreateSale: React.FC = () => {
         if (available <= 0) throw new Error(`El producto ${prod?.name ?? it.id_product} no está disponible`)
         if ((it.quantity ?? 0) > available) throw new Error(`Cantidad solicitada para ${prod?.name ?? it.id_product} supera el stock disponible (${available})`)
       }
-      const total = items.reduce((s, it) => s + (Number(it.price || 0) * Number(it.quantity || 0)), 0)
+      const total = items.reduce((s, it) => {
+        const unitPrice = getEffectiveUnitPrice(it)
+        return s + unitPrice * Number(it.quantity || 0)
+      }, 0)
       let userId: any = null
       try {
         const u = localStorage.getItem('bioclinics_user')
@@ -147,8 +193,8 @@ const CreateSale: React.FC = () => {
           id_product: it.id_product, 
           idProduct: it.id_product,
           quantity: it.quantity, 
-          unit_price: it.price,
-          subtotal: it.price * it.quantity
+          unit_price: getEffectiveUnitPrice(it),
+          subtotal: getEffectiveUnitPrice(it) * it.quantity
         }))
       }
 
@@ -166,7 +212,10 @@ const CreateSale: React.FC = () => {
     }
   }
 
-  const total = items.reduce((s, it) => s + (Number(it.price || 0) * Number(it.quantity || 0)), 0)
+  const total = items.reduce((s, it) => {
+    const unitPrice = getEffectiveUnitPrice(it)
+    return s + unitPrice * Number(it.quantity || 0)
+  }, 0)
 
   return (
     <div className="space-y-6">
@@ -284,16 +333,62 @@ const CreateSale: React.FC = () => {
               ) : (
                 <div className="space-y-3 max-h-64 overflow-auto">
                   {items.map((it, idx) => {
-                    const productName = products.find(p => (p.id_product ?? p.id) === it.productId)?.name ?? it.productId
+                    const product = products.find(p => (p.id_product ?? p.id) === (it.productId ?? it.id_product ?? it.idProduct))
+                    const productName = product?.name ?? it.productId
                     const subtotal = Number(it.price) * Number(it.quantity)
+
+                    const typeName = (product?.productType?.name ?? product?.typeName ?? '').toString().toLowerCase()
+                    const subtypeName = (product?.subtype?.name ?? product?.subtypeName ?? '').toString().toLowerCase()
+                    const unitsPerPackage = Number(product?.units_per_package ?? product?.unitsPerPackage ?? 1)
+                    const isPillMedicine = typeName === 'medicamento' && subtypeName === 'pastilla' && unitsPerPackage > 1
+                    const saleMode = it.saleMode === 'UNIT' || it.saleMode === 'PACKAGE' ? it.saleMode : 'PACKAGE'
+
+                    const setSaleMode = (mode: 'PACKAGE' | 'UNIT') => {
+                      setItems(prev => {
+                        const copy = [...prev]
+                        if (!copy[idx]) return prev
+                        copy[idx] = { ...copy[idx], saleMode: mode }
+                        return copy
+                      })
+                    }
+
                     return (
                       <div key={idx} className="border border-border rounded-lg p-3 bg-secondary/30">
                         <div className="flex justify-between items-start mb-2">
                           <div className="flex-1">
                             <div className="font-medium text-sm text-foreground">{productName}</div>
                             <Badge variant="outline" className="mt-1 text-xs">
-                              Bs {Number(it.price).toFixed(2)} c/u
+                              Bs {getEffectiveUnitPrice(it).toFixed(2)} c/u
                             </Badge>
+                            {isPillMedicine && (
+                              <div className="mt-2 flex flex-col gap-1 text-[11px] text-foreground/80">
+                                <span className="font-medium">Modo de venta:</span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSaleMode('PACKAGE')}
+                                    className={`px-2 py-1 rounded-full border leading-none transition-colors ${
+                                      saleMode === 'PACKAGE'
+                                        ? 'bg-primary text-primary-foreground border-primary'
+                                        : 'bg-background text-foreground border-border'
+                                    }`}
+                                  >
+                                    Paquete ({unitsPerPackage} unid.)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSaleMode('UNIT')}
+                                    className={`px-2 py-1 rounded-full border leading-none transition-colors ${
+                                      saleMode === 'UNIT'
+                                        ? 'bg-primary text-primary-foreground border-primary'
+                                        : 'bg-background text-foreground border-border'
+                                    }`}
+                                  >
+                                    Unidad (1 unid.)
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </div>
                           <Button
                             variant="ghost"
