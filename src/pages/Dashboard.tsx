@@ -1,89 +1,490 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '../components/ui/card'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { salesApi } from '../services/api/sales'
-import { productsApi } from '../services/api/products'
-import { inventoryApi } from '../services/api/inventory'
-import { Loader2 } from 'lucide-react'
+import { DashboardProvider, useDashboard } from '../context/DashboardContext'
+import { Loader2, RefreshCw, TrendingUp, AlertTriangle } from 'lucide-react'
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  BarChart,
+  Bar,
+} from 'recharts'
 
-const sparklinePath = (values: number[], w = 120, h = 32) => {
-  if (!values || values.length === 0) return ''
-  const max = Math.max(...values)
-  const min = Math.min(...values)
-  const range = max - min || 1
-  return values
-    .map((v, i) => {
-      const x = (i / (values.length - 1 || 1)) * w
-      const y = h - ((v - min) / range) * h
-      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
-    })
-    .join(' ')
+type TrendMetric = 'count' | 'amount'
+
+const formatCurrency = (value: number): string => {
+  return `Bs ${value.toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
-const Dashboard: React.FC = () => {
-  const [loading, setLoading] = useState(true)
-  const [sales, setSales] = useState<any[]>([])
-  const [products, setProducts] = useState<any[]>([])
-  const [entries, setEntries] = useState<any[]>([])
+const TopRow: React.FC = () => {
+  const navigate = useNavigate()
+  const { kpis, loading, range, setRange, refreshing, refresh, lastUpdated } = useDashboard()
 
-  useEffect(() => {
-    let mounted = true
-    const load = async () => {
-      setLoading(true)
-      try {
-        const [sResp, pResp, eResp] = await Promise.all([
-          salesApi.list(),
-          productsApi.list(),
-          inventoryApi.entries(),
-        ])
-        const sArr = Array.isArray(sResp) ? sResp : (sResp?.data || sResp?.items || [])
-        const pArr = Array.isArray(pResp) ? pResp : (pResp?.data || pResp?.items || [])
-        const eArr = Array.isArray(eResp) ? eResp : (eResp?.productInputs || eResp?.items || [])
-        if (!mounted) return
-        setSales(sArr)
-        setProducts(pArr)
-        setEntries(eArr)
-      } catch (err) {
-        console.error('[Dashboard] load error', err)
-      } finally {
-        if (mounted) setLoading(false)
-      }
-    }
-    load()
-    return () => { mounted = false }
+  const todayLabel = useMemo(() => {
+    const d = new Date()
+    return d.toLocaleDateString('es-BO')
   }, [])
 
-  const totalSales = sales.length
-  const totalProducts = products.length
-  const totalEntries = entries.length
+  const rangeLabel = useMemo(() => {
+    if (range === 'today') return 'Hoy'
+    if (range === '7d') return 'ltimos 7 das'
+    return 'Este mes'
+  }, [range])
 
-  // low stock count
-  const lowStock = useMemo(() => {
-    return products.filter(p => Number(p.stock ?? p.quantity ?? 0) <= 5).length
-  }, [products])
+  return (
+    <div className="sticky top-0 z-20 bg-background/95 backdrop-blur border-b border-border pb-4 mb-4">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" className="bg-primary text-white" onClick={() => navigate('/ventas/crear')}>
+            Nueva venta
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => navigate('/entradas')}>
+            Registrar entrada
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => navigate('/productos')}>
+            Crear producto
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => navigate('/ventas')}>
+            Ver reportes
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 justify-between md:justify-end">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Rango:</span>
+            <div className="flex rounded-full bg-muted p-1 text-xs">
+              <button
+                type="button"
+                className={`px-3 py-1 rounded-full ${range === 'today' ? 'bg-primary text-white' : 'text-muted-foreground'}`}
+                onClick={() => setRange('today')}
+              >
+                Hoy
+              </button>
+              <button
+                type="button"
+                className={`px-3 py-1 rounded-full ${range === '7d' ? 'bg-primary text-white' : 'text-muted-foreground'}`}
+                onClick={() => setRange('7d')}
+              >
+                7 das
+              </button>
+              <button
+                type="button"
+                className={`px-3 py-1 rounded-full ${range === 'month' ? 'bg-primary text-white' : 'text-muted-foreground'}`}
+                onClick={() => setRange('month')}
+              >
+                Mes
+              </button>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>{rangeLabel}</span>
+            <span className="hidden xs:inline">·</span>
+            <span className="hidden xs:inline">{todayLabel}</span>
+          </div>
+          <Button
+            size="icon"
+            variant="outline"
+            className="h-8 w-8"
+            onClick={refresh}
+            disabled={loading || refreshing}
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </Button>
+          {lastUpdated && (
+            <span className="text-[11px] text-muted-foreground">
+              Actualizado: {lastUpdated.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="mt-3">
+        <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
+          <TrendingUp className="w-6 h-6 text-primary" />
+          Panel de control
+        </h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          Resumen de ventas, inventario y movimientos de hoy.
+        </p>
+      </div>
+    </div>
+  )
+}
 
-  // sales per day sparkline (last 10 days)
-  const sparkData = useMemo(() => {
-    const last10: number[] = []
-    if (!sales || sales.length === 0) return last10
-    // group by date (day)
-    const map = new Map<string, number>()
-    sales.forEach(s => {
-      const d = new Date(s.createdAt || s.date || s.created_at || Date.now())
-      const key = d.toISOString().slice(0,10)
-      map.set(key, (map.get(key) || 0) + 1)
-    })
-    const keys = Array.from(map.keys()).sort()
-    keys.slice(-10).forEach(k => last10.push(map.get(k) || 0))
-    // pad if less than 10
-    while (last10.length < 10) last10.unshift(0)
-    return last10
-  }, [sales])
+const KpiRow: React.FC = () => {
+  const { kpis, loading } = useDashboard()
 
-  if (loading) {
+  if (loading || !kpis) {
     return (
-      <div className="p-8 flex items-center justify-center">
+      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
+        {Array.from({ length: 6 }).map((_, idx) => (
+          <div key={idx} className="h-24 rounded-xl bg-muted animate-pulse" />
+        ))}
+      </div>
+    )
+  }
+
+  const lowStockStatus = kpis.lowStockProducts === 0 && kpis.outOfStockProducts === 0
+    ? 'ok'
+    : kpis.outOfStockProducts > 0
+      ? 'critical'
+      : 'warning'
+
+  const kpiCardClass = (status: 'ok' | 'warning' | 'critical' | 'neutral') => {
+    if (status === 'ok') return 'border-l-4 border-emerald-500 bg-emerald-50/40'
+    if (status === 'warning') return 'border-l-4 border-amber-500 bg-amber-50/40'
+    if (status === 'critical') return 'border-l-4 border-red-500 bg-red-50/40'
+    return 'border-l-4 border-primary/70'
+  }
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      <Card className={kpiCardClass(kpis.salesToday > 0 ? 'ok' : 'warning')}>
+        <CardHeader>
+          <CardTitle className="text-sm">Ventas de hoy</CardTitle>
+          <CardDescription>Transacciones registradas</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{kpis.salesToday}</div>
+        </CardContent>
+      </Card>
+
+      <Card className={kpiCardClass(kpis.revenueToday > 0 ? 'ok' : 'warning')}>
+        <CardHeader>
+          <CardTitle className="text-sm">Ingresos de hoy</CardTitle>
+          <CardDescription>Total facturado</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{formatCurrency(kpis.revenueToday)}</div>
+        </CardContent>
+      </Card>
+
+      <Card className={kpiCardClass('neutral')}>
+        <CardHeader>
+          <CardTitle className="text-sm">Ventas del mes</CardTitle>
+          <CardDescription>Nmero de ventas</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{kpis.salesThisMonth}</div>
+        </CardContent>
+      </Card>
+
+      <Card className={kpiCardClass('neutral')}>
+        <CardHeader>
+          <CardTitle className="text-sm">Ticket promedio</CardTitle>
+          <CardDescription>Hoy</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{formatCurrency(kpis.averageTicketToday)}</div>
+        </CardContent>
+      </Card>
+
+      <Card className={kpiCardClass('neutral')}>
+        <CardHeader>
+          <CardTitle className="text-sm">Productos en catlogo</CardTitle>
+          <CardDescription>Activos</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{kpis.catalogProducts}</div>
+        </CardContent>
+      </Card>
+
+      <Card className={kpiCardClass(lowStockStatus)}>
+        <CardHeader>
+          <CardTitle className="text-sm">Productos con bajo stock</CardTitle>
+          <CardDescription>
+            {kpis.outOfStockProducts > 0 && (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600">
+                <AlertTriangle className="w-3 h-3" /> {kpis.outOfStockProducts} sin stock
+              </span>
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-2xl font-bold">{kpis.lowStockProducts}</div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+const InventoryAlertsAndTrend: React.FC = () => {
+  const { alerts, trend, loading } = useDashboard()
+  const [metric, setMetric] = useState<TrendMetric>('count')
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <Card className="lg:col-span-1">
+        <CardHeader>
+          <CardTitle>Alertas de inventario</CardTitle>
+          <CardDescription>Productos en nivel crtico o bajo</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading && alerts.length === 0 ? (
+            <div className="space-y-3">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="h-12 rounded-lg bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : alerts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No hay alertas de inventario en este momento.</p>
+          ) : (
+            <div className="space-y-2 max-h-72 overflow-auto pr-1">
+              {alerts.map((alert) => (
+                <div
+                  key={alert.productId}
+                  className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${
+                    alert.severity === 'critical'
+                      ? 'border-red-300 bg-red-50'
+                      : 'border-amber-200 bg-amber-50'
+                  }`}
+                >
+                  <div className="flex flex-col">
+                    <span className="font-medium truncate max-w-[180px]" title={alert.name}>
+                      {alert.name}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Stock: {alert.stock} · Mnimo: {alert.minStock}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1 items-end">
+                    <Badge
+                      variant="secondary"
+                      className={
+                        alert.severity === 'critical'
+                          ? 'bg-red-500 text-white hover:bg-red-600'
+                          : 'bg-amber-500 text-white hover:bg-amber-600'
+                      }
+                    >
+                      {alert.severity === 'critical' ? 'Crtico' : 'Advertencia'}
+                    </Badge>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => window.open('/productos', '_self')}
+                    >
+                      Ver producto
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="lg:col-span-2">
+        <CardHeader className="flex flex-row items-center justify-between gap-3">
+          <div>
+            <CardTitle>Ventas por da</CardTitle>
+            <CardDescription>Serie temporal de ventas recientes</CardDescription>
+          </div>
+          <div className="inline-flex rounded-full bg-muted p-1 text-xs">
+            <button
+              type="button"
+              className={`px-3 py-1 rounded-full ${metric === 'count' ? 'bg-primary text-white' : 'text-muted-foreground'}`}
+              onClick={() => setMetric('count')}
+            >
+              Cantidad
+            </button>
+            <button
+              type="button"
+              className={`px-3 py-1 rounded-full ${metric === 'amount' ? 'bg-primary text-white' : 'text-muted-foreground'}`}
+              onClick={() => setMetric('amount')}
+            >
+              Monto
+            </button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {loading && trend.length === 0 ? (
+            <div className="h-48 rounded-xl bg-muted animate-pulse" />
+          ) : trend.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No hay datos de ventas para el rango seleccionado.</p>
+          ) : (
+            <div className="w-full h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trend} margin={{ left: 0, right: 8, top: 10, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#2e4999" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#2e4999" stopOpacity={0.05} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                  <XAxis dataKey="date" fontSize={11} tickMargin={6} />
+                  <YAxis
+                    fontSize={11}
+                    tickFormatter={(v: number) => (metric === 'amount' ? `Bs ${v}` : v.toString())}
+                  />
+                  <Tooltip
+                    formatter={(value: any) =>
+                      metric === 'amount' ? formatCurrency(Number(value)) : value
+                    }
+                    labelFormatter={(label: any) => `Fecha: ${label}`}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey={metric === 'amount' ? 'totalAmount' : 'salesCount'}
+                    stroke="#2e4999"
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#colorSales)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+const BottomRow: React.FC = () => {
+  const { topProducts, topActives, movements, loading } = useDashboard()
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      <Card className="xl:col-span-1">
+        <CardHeader>
+          <CardTitle>Top 5 productos vendidos</CardTitle>
+          <CardDescription>Por cantidad</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading && topProducts.length === 0 ? (
+            <div className="h-48 rounded-xl bg-muted animate-pulse" />
+          ) : topProducts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">An no hay datos de productos vendidos.</p>
+          ) : (
+            <div className="w-full h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={[...topProducts].sort((a, b) => b.quantity - a.quantity)}
+                  layout="vertical"
+                  margin={{ left: 50, right: 16, top: 10, bottom: 10 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e5e7eb" />
+                  <XAxis type="number" fontSize={11} />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    fontSize={11}
+                    width={120}
+                    tickFormatter={(val: string) => (val.length > 18 ? `${val.slice(0, 18)}…` : val)}
+                  />
+                  <Tooltip
+                    formatter={(value: any, key: any) =>
+                      key === 'amount' ? formatCurrency(Number(value)) : value
+                    }
+                  />
+                  <Bar dataKey="quantity" fill="#2e4999" radius={[4, 4, 4, 4]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="xl:col-span-1">
+        <CardHeader>
+          <CardTitle>Top 5 principios activos</CardTitle>
+          <CardDescription>Por cantidad vendida</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading && topActives.length === 0 ? (
+            <div className="h-48 rounded-xl bg-muted animate-pulse" />
+          ) : topActives.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              An no hay datos de principios activos. Se mostrarn aqu cuando existan ventas con composiciones.
+            </p>
+          ) : (
+            <div className="w-full h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={[...topActives].sort((a, b) => b.quantity - a.quantity)}
+                  margin={{ left: 0, right: 16, top: 10, bottom: 10 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                  <XAxis type="category" dataKey="name" fontSize={11} tickMargin={8} />
+                  <YAxis type="number" fontSize={11} />
+                  <Tooltip />
+                  <Bar dataKey="quantity" fill="#10b981" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="xl:col-span-1">
+        <CardHeader>
+          <CardTitle>Movimientos de inventario hoy</CardTitle>
+          <CardDescription>Entradas y salidas registradas</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading && movements.length === 0 ? (
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div key={idx} className="h-10 rounded-lg bg-muted animate-pulse" />
+              ))}
+            </div>
+          ) : movements.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No hay movimientos de inventario hoy.</p>
+          ) : (
+            <div className="max-h-64 overflow-auto pr-1 text-xs">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="text-muted-foreground border-b">
+                    <th className="py-1 pr-2">Hora</th>
+                    <th className="py-1 pr-2">Tipo</th>
+                    <th className="py-1 pr-2">Producto</th>
+                    <th className="py-1 text-right">Cant.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {movements.map((m, idx) => (
+                    <tr key={`${m.productId}-${idx}`} className="border-b last:border-0">
+                      <td className="py-1 pr-2 whitespace-nowrap">{m.createdAt.slice(11, 16)}</td>
+                      <td className="py-1 pr-2">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            m.type === 'input'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-red-50 text-red-700 border border-red-200'
+                          }`}
+                        >
+                          {m.type === 'input' ? 'Entrada' : 'Salida'}
+                        </span>
+                      </td>
+                      <td className="py-1 pr-2 max-w-[160px] truncate" title={m.name}>
+                        {m.name}
+                      </td>
+                      <td className="py-1 text-right font-medium">{m.quantity}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+const DashboardContent: React.FC = () => {
+  const { loading, error } = useDashboard()
+
+  if (loading && !error) {
+    return (
+      <div className="py-10 flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     )
@@ -91,124 +492,24 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Panel — Estadísticas</h1>
-          <p className="text-muted-foreground mt-1">Resumen rápido de ventas, inventario y actividad reciente</p>
+      {error && (
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {error}
         </div>
-        <div className="flex items-center gap-2">
-          <Button className="bg-primary hover:bg-secondary text-white">Exportar reporte</Button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-l-4 border-l-primary animate-scale-in">
-          <CardHeader>
-            <CardTitle>Total Ventas</CardTitle>
-            <CardDescription>Transacciones registradas</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-3xl font-bold">{totalSales}</div>
-                <div className="text-sm text-muted-foreground">Ventas totales</div>
-              </div>
-              <svg width="120" height="40" className="block">
-                <path d={sparklinePath(sparkData, 120, 40)} fill="none" stroke="#ffffff" strokeOpacity={0.15} strokeWidth={6} strokeLinecap="round" />
-                <path d={sparklinePath(sparkData, 120, 40)} fill="none" stroke="#ffffff" strokeWidth={2} strokeLinecap="round" />
-              </svg>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-secondary animate-scale-in">
-          <CardHeader>
-            <CardTitle>Productos</CardTitle>
-            <CardDescription>Items en catálogo</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-3xl font-bold">{totalProducts}</div>
-                <div className="text-sm text-muted-foreground">Productos registrados</div>
-              </div>
-              <div className="text-right">
-                <div className="text-sm">Bajo stock</div>
-                <div className="text-xl font-semibold text-destructive">{lowStock}</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-tertiary animate-scale-in">
-          <CardHeader>
-            <CardTitle>Entradas</CardTitle>
-            <CardDescription>Movimientos recientes</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-3xl font-bold">{totalEntries}</div>
-                <div className="text-sm text-muted-foreground">Entradas registradas</div>
-              </div>
-              <div>
-                <Badge variant="outline">Últimas 24h</Badge>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Actividad de Ventas (últimos 10 días)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="w-full h-28">
-              <svg width="100%" height="100%" viewBox={`0 0 120 40`} preserveAspectRatio="none">
-                <path d={sparklinePath(sparkData, 120, 40)} fill="none" stroke="#2e4999" strokeWidth={2} strokeLinecap="round" />
-              </svg>
-            </div>
-            <div className="mt-3 text-sm text-muted-foreground">Total ventas en periodo: <span className="font-medium">{sparkData.reduce((a,b)=>a+b,0)}</span></div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Top categorías (simulado)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {/* Simple bar chart from product types if present, otherwise simulate */}
-            <div className="space-y-2 mt-2">
-              {[...Array(4)].map((_,i) => {
-                const val = Math.floor((i+1) * 12 + (products.length % 5) * 3)
-                return (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="w-32 text-sm text-muted-foreground">Tipo {i+1}</div>
-                    <div className="flex-1 bg-border rounded overflow-hidden h-3">
-                      <div className="h-3 bg-primary transition-width" style={{ width: `${Math.min(100, val)}%` }} />
-                    </div>
-                    <div className="w-12 text-right text-sm">{val}%</div>
-                  </div>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Acciones rápidas</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Button className="w-full bg-primary text-white">Crear producto</Button>
-            <Button className="w-full bg-secondary text-white">Registrar entrada</Button>
-            <Button className="w-full border border-border">Ver reportes</Button>
-          </CardContent>
-        </Card>
-      </div>
+      )}
+      <TopRow />
+      <KpiRow />
+      <InventoryAlertsAndTrend />
+      <BottomRow />
     </div>
+  )
+}
+
+const Dashboard: React.FC = () => {
+  return (
+    <DashboardProvider>
+      <DashboardContent />
+    </DashboardProvider>
   )
 }
 

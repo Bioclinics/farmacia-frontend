@@ -66,7 +66,7 @@ const Sidebar: React.FC = () => {
   return (
     <aside
       className={cn(
-        'h-screen bg-sidebar/90 backdrop-blur-sm border-r border-sidebar-border p-4 flex flex-col transition-all duration-300 shadow-[0_4px_16px_-4px_rgba(46,73,153,0.25)]',
+        'h-screen bg-sidebar/90 backdrop-blur-sm border-r border-sidebar-border p-4 flex flex-col transition-all duration-300 shadow-[0_4px_16px_-4px_rgba(46,73,153,0.25)] overflow-y-auto no-scrollbar',
         isCollapsed ? 'w-20' : 'w-72'
       )}
     >
@@ -184,7 +184,7 @@ const Sidebar: React.FC = () => {
 
 const Layout: React.FC = () => {
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-screen bg-background overflow-hidden">
       <Sidebar />
       <main className="flex-1 p-6 bg-background text-foreground overflow-auto animate-fade-in">
         <div className="max-w-7xl mx-auto">

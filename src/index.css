@@ -121,6 +121,16 @@ body {
   font-family: Arial, sans-serif;
 }
 
+/* Ocultar barras de scroll pero permitir scroll con rueda del mouse */
+.no-scrollbar {
+  -ms-overflow-style: none; /* IE y Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome, Safari y derivados */
+}
+
 /* Remove Tailwind @apply to avoid at-rule errors in v4 inline mode */
 
 /* Utility animations fallback if Tailwind classes not enough */
