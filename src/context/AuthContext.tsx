@@ -18,6 +18,20 @@ export const AuthContext = createContext<AuthContextType>({
   ready: false,
 })
 
+const normalizeUser = (raw: User): User => {
+  if (!raw) return null
+
+  const next = { ...raw }
+  if (next.idRole !== undefined && next.idRole !== null) {
+    const parsed = Number(next.idRole)
+    if (!Number.isNaN(parsed)) {
+      next.idRole = parsed
+    }
+  }
+
+  return next
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -28,7 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const u = localStorage.getItem('bioclinics_user')
     if (t) setToken(t)
     if (u) {
-      try { setUser(JSON.parse(u)) } catch { setUser(null) }
+      try { setUser(normalizeUser(JSON.parse(u))) } catch { setUser(null) }
     }
     setReady(true)
   }, [])
@@ -36,7 +50,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = async (username: string, password: string) => {
     const data = await apiLogin({ username, password })
     const access = (data && (data.access_token || data.token)) || data
-    const userData = data.user || data
+    const userData = normalizeUser(data.user || data)
     localStorage.setItem('bioclinics_token', access)
     localStorage.setItem('bioclinics_user', JSON.stringify(userData))
     setToken(access)

@@ -25,7 +25,7 @@ const formatCurrency = (value: number): string => {
 
 const TopRow: React.FC = () => {
   const navigate = useNavigate()
-  const { kpis, loading, range, setRange, refreshing, refresh, lastUpdated } = useDashboard()
+  const { loading, range, setRange, refreshing, refresh, lastUpdated } = useDashboard()
 
   const todayLabel = useMemo(() => {
     const d = new Date()
@@ -265,7 +265,7 @@ const InventoryAlertsAndTrend: React.FC = () => {
                     </Badge>
                     <Button
                       variant="outline"
-                      size="xs"
+                      size="sm"
                       className="h-6 px-2 text-[11px]"
                       onClick={() => window.open('/productos', '_self')}
                     >
