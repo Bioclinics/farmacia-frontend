@@ -84,7 +84,26 @@ const normaliseArray = (payload: any): any[] => {
   if (Array.isArray(payload?.data)) return payload.data
   if (Array.isArray(payload?.items)) return payload.items
   if (Array.isArray(payload?.productInputs)) return payload.productInputs
+  if (Array.isArray(payload?.productOutputs)) return payload.productOutputs
+  if (Array.isArray(payload?.outputs)) return payload.outputs
   return []
+}
+
+const isWithinDateRange = (value: any, startDate: string, endDate: string): boolean => {
+  const parsed = parseDate(value)
+  if (!parsed) return false
+
+  if (startDate) {
+    const start = new Date(`${startDate}T00:00:00`)
+    if (parsed < start) return false
+  }
+
+  if (endDate) {
+    const end = new Date(`${endDate}T23:59:59.999`)
+    if (parsed > end) return false
+  }
+
+  return true
 }
 
 const parseDate = (input: any): Date | null => {
@@ -171,8 +190,11 @@ const Entries: React.FC = () => {
       if (filters.laboratoryId !== 'all') params.laboratoryId = filters.laboratoryId
       if (filters.isAdjustment !== 'all') params.isAdjustment = filters.isAdjustment === 'adjustments'
 
-      const response = await inventoryApi.entries(params)
-      const list = normaliseArray(response?.data ?? response)
+      const [entriesResponse, outputsResponse] = await Promise.all([
+        inventoryApi.entries(params),
+        inventoryApi.exits(),
+      ])
+      const list = normaliseArray(entriesResponse?.data ?? entriesResponse)
 
       const mapped = list
         .slice()
@@ -223,22 +245,74 @@ const Entries: React.FC = () => {
 
       setItems(mapped)
 
-      const summaryRaw = response?.summary ?? defaultSummary
+      const entriesForSummary = mapped.filter((item: any) => {
+        if (!isWithinDateRange(item.createdAt, filters.startDate, filters.endDate)) return false
+        if (filters.productId !== 'all') {
+          const itemProductId = String(item.productId ?? item.id_product ?? item.product?.id_product ?? '')
+          if (itemProductId !== String(filters.productId)) return false
+        }
+        if (filters.laboratoryId !== 'all') {
+          const itemLaboratoryId = String(item.laboratoryId ?? item.id_laboratory ?? item.laboratory?.id_laboratory ?? '')
+          if (itemLaboratoryId !== String(filters.laboratoryId)) return false
+        }
+        if (filters.isAdjustment !== 'all') {
+          const isAdj = Boolean(item.isAdjustment)
+          if (filters.isAdjustment === 'adjustments' && !isAdj) return false
+          if (filters.isAdjustment === 'standard' && isAdj) return false
+        }
+        return true
+      })
+
+      const entriesSummary = entriesForSummary.reduce(
+        (acc, item: any) => {
+          acc.count += 1
+          acc.totalBoxes += toNumber(item.boxes)
+          acc.totalUnits += toNumber(item.totalUnits)
+          acc.totalSubtotal += toNumber(item.subtotal)
+          return acc
+        },
+        { count: 0, totalBoxes: 0, totalUnits: 0, totalSubtotal: 0 },
+      )
+
+      const outputsRaw = normaliseArray(outputsResponse?.data ?? outputsResponse)
+      const outputsForSummary = outputsRaw
+        .map((item: any) => ({
+          productId: String(item.id_product ?? item.idProduct ?? item.product?.id_product ?? ''),
+          quantity: toNumber(item.quantity ?? item.qty ?? 0),
+          subtotal: toNumber(item.subtotal ?? item.total ?? item.amount ?? 0),
+          createdAt: item.createdAt ?? item.created_at ?? item.date ?? null,
+        }))
+        .filter((item: any) => {
+          if (!isWithinDateRange(item.createdAt, filters.startDate, filters.endDate)) return false
+          if (filters.productId !== 'all' && item.productId !== String(filters.productId)) return false
+          return true
+        })
+
+      const outputsSummary = outputsForSummary.reduce(
+        (acc, item: any) => {
+          acc.count += 1
+          acc.totalQuantity += toNumber(item.quantity)
+          acc.totalSubtotal += toNumber(item.subtotal)
+          return acc
+        },
+        { count: 0, totalQuantity: 0, totalSubtotal: 0 },
+      )
+
       const nextSummary = {
         period: {
-          startDate: summaryRaw?.period?.startDate ?? (filters.startDate || null),
-          endDate: summaryRaw?.period?.endDate ?? (filters.endDate || null),
+          startDate: filters.startDate || null,
+          endDate: filters.endDate || null,
         },
         entries: {
-          count: toNumber(summaryRaw?.entries?.count ?? summaryRaw?.entriesCount ?? 0),
-          totalBoxes: toNumber(summaryRaw?.entries?.totalBoxes ?? summaryRaw?.entriesBoxes ?? 0),
-          totalUnits: toNumber(summaryRaw?.entries?.totalUnits ?? summaryRaw?.entriesQuantity ?? 0),
-          totalSubtotal: toNumber(summaryRaw?.entries?.totalSubtotal ?? summaryRaw?.entriesSubtotal ?? 0),
+          count: entriesSummary.count,
+          totalBoxes: entriesSummary.totalBoxes,
+          totalUnits: entriesSummary.totalUnits,
+          totalSubtotal: entriesSummary.totalSubtotal,
         },
         outputs: {
-          count: toNumber(summaryRaw?.outputs?.count ?? summaryRaw?.outputsCount ?? 0),
-          totalQuantity: toNumber(summaryRaw?.outputs?.totalQuantity ?? summaryRaw?.outputsQuantity ?? 0),
-          totalSubtotal: toNumber(summaryRaw?.outputs?.totalSubtotal ?? summaryRaw?.outputsSubtotal ?? 0),
+          count: outputsSummary.count,
+          totalQuantity: outputsSummary.totalQuantity,
+          totalSubtotal: outputsSummary.totalSubtotal,
         },
       }
       setSummary(nextSummary)

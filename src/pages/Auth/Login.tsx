@@ -1,5 +1,5 @@
 import React, { useState, useContext } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
@@ -7,6 +7,24 @@ import { Label } from '../../components/ui/label'
 import { Button } from '../../components/ui/button'
 import { showError, showLoading, closeLoading } from '../../lib/sweet-alert'
 import { LogIn } from 'lucide-react'
+
+const parseAuthErrorMessage = (error: any): string => {
+  const raw = error?.response?.data?.message ?? error?.response?.data?.error ?? error?.message
+
+  if (Array.isArray(raw)) {
+    return raw.filter(Boolean).map(String).join('. ')
+  }
+
+  if (raw && typeof raw === 'object') {
+    try {
+      return JSON.stringify(raw)
+    } catch {
+      return 'Error al iniciar sesion'
+    }
+  }
+
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw : 'Error al iniciar sesion'
+}
 
 const Login: React.FC = () => {
   const [username, setUsername] = useState('')
@@ -33,8 +51,7 @@ const Login: React.FC = () => {
     } catch (error: any) {
       closeLoading()
       setLoading(false)
-      const message = error?.response?.data?.message || 'Error al iniciar sesión'
-      showError('Error de autenticación', message)
+      showError('Error de autenticacion', parseAuthErrorMessage(error))
     }
   }
 
@@ -105,15 +122,6 @@ const Login: React.FC = () => {
                 )}
               </Button>
 
-              {/* Registro */}
-              <div className="text-center pt-4 border-t border-border">
-                <p className="text-sm text-foreground/70">
-                  ¿No tienes cuenta?{' '}
-                  <Link to="/register" className="text-primary font-semibold hover:text-primary/80 transition">
-                    Regístrate aquí
-                  </Link>
-                </p>
-              </div>
             </form>
           </CardContent>
         </Card>

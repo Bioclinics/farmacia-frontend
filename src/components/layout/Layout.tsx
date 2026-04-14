@@ -44,7 +44,6 @@ const Sidebar: React.FC = () => {
   ]
 
   const adminLinks: SidebarLink[] = [
-    { name: 'Gestionar personal', icon: <Users className="w-5 h-5" />, key: 'personal', to: '/staff/create', section: 'admin' },
     { name: 'Usuarios', icon: <Users className="w-5 h-5" />, key: 'usuarios', to: '/usuarios', section: 'admin' },
     { name: 'Tipos de Productos', icon: <Settings className="w-5 h-5" />, key: 'tipos-productos', to: '/tipos-productos', section: 'admin' },
     { name: 'Laboratorios', icon: <Settings className="w-5 h-5" />, key: 'laboratorios', to: '/laboratorios', section: 'admin' },

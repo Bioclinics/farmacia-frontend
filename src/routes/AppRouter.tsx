@@ -4,7 +4,6 @@ import { AuthContext } from '../context/AuthContext'
 import Layout from '../components/layout/Layout'
 import ProductList from '../pages/Products/ProductList'
 import Login from '../pages/Auth/Login'
-import RegisterAdmin from '../pages/Auth/RegisterAdmin'
 import CreateSale from '../pages/Sales/CreateSale'
 import SalesReport from '../pages/Sales/SalesReport'
 import Entries from '../pages/Inventory/Entries'
@@ -38,7 +37,6 @@ const AppRouter: React.FC = () => {
           <Route path="ventas" element={<SalesReport />} />
           {user?.idRole === 2 && (
             <>
-              <Route path="staff/create" element={<RegisterAdmin />} />
               <Route path="usuarios" element={<AdminUsers />} />
               <Route path="tipos-productos" element={<ProductTypes />} />
               <Route path="laboratorios" element={<Laboratories />} />

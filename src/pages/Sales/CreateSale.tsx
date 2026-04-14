@@ -13,6 +13,29 @@ import { showError, showLoading, closeLoading, showSuccess } from '../../lib/swe
 import { Plus, Trash2, ShoppingCart, AlertCircle, Search } from 'lucide-react'
 import { productTypesApi } from '../../services/api/products'
 
+const getErrorMessage = (error: any): string => {
+  const payloadMessage = error?.response?.data?.message
+  const payloadError = error?.response?.data?.error
+  const message = payloadMessage ?? payloadError ?? error?.message
+
+  if (Array.isArray(message)) {
+    return message.filter(Boolean).map(String).join('. ')
+  }
+
+  if (message && typeof message === 'object') {
+    if (typeof message.message === 'string') return message.message
+    try {
+      return JSON.stringify(message)
+    } catch {
+      return 'Error interno del servidor'
+    }
+  }
+
+  return typeof message === 'string' && message.trim().length > 0
+    ? message
+    : 'Error registrando venta'
+}
+
 const CreateSale: React.FC = () => {
   const [items, setItems] = useState<any[]>([])
   const [products, setProducts] = useState<any[]>([])
@@ -205,8 +228,7 @@ const CreateSale: React.FC = () => {
     } catch (err: any) {
       closeLoading()
       setLoading(false)
-      const serverMsg = err?.response?.data?.message || err?.response?.data?.error || err?.message
-      showError('Error', serverMsg || 'Error registrando venta')
+      showError('Error', getErrorMessage(err))
     } finally {
       setLoading(false)
     }
