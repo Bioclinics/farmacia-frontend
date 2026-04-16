@@ -36,12 +36,6 @@ export interface DashboardTopProduct {
   amount: number
 }
 
-export interface DashboardTopActive {
-  compositionId: number
-  name: string
-  quantity: number
-}
-
 export interface DashboardInventoryMovement {
   type: 'input' | 'output'
   productId: number
@@ -55,7 +49,6 @@ interface DashboardState {
   alerts: DashboardInventoryAlert[]
   trend: DashboardTrendPoint[]
   topProducts: DashboardTopProduct[]
-  topActives: DashboardTopActive[]
   movements: DashboardInventoryMovement[]
   loading: boolean
   refreshing: boolean
@@ -100,7 +93,6 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [alerts, setAlerts] = useState<DashboardInventoryAlert[]>([])
   const [trend, setTrend] = useState<DashboardTrendPoint[]>([])
   const [topProducts, setTopProducts] = useState<DashboardTopProduct[]>([])
-  const [topActives, setTopActives] = useState<DashboardTopActive[]>([])
   const [movements, setMovements] = useState<DashboardInventoryMovement[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -114,12 +106,11 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const { start, end } = getRangeDates(range)
       const today = formatDateKey(new Date())
 
-      const [kpisResp, alertsResp, trendResp, topProductsResp, topActivesResp, movementsResp] = await Promise.all([
+      const [kpisResp, alertsResp, trendResp, topProductsResp, movementsResp] = await Promise.all([
         dashboardApi.getKpis({ date: today }),
         dashboardApi.getAlerts({ limit: 30 }),
         dashboardApi.getSalesTrend({ startDate: start, endDate: end }),
         dashboardApi.getTopProducts({ startDate: start, endDate: end, limit: 5 }),
-        dashboardApi.getTopActives({ startDate: start, endDate: end, limit: 5 }),
         dashboardApi.getInventoryMovements({ date: today, limit: 15 }),
       ])
 
@@ -127,7 +118,6 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setAlerts(alertsResp || [])
       setTrend(trendResp || [])
       setTopProducts(topProductsResp || [])
-      setTopActives(topActivesResp || [])
       setMovements(movementsResp || [])
       setLastUpdated(new Date())
     } catch (err) {
@@ -165,7 +155,6 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       alerts,
       trend,
       topProducts,
-      topActives,
       movements,
       loading,
       refreshing,
@@ -185,7 +174,6 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       movements,
       range,
       refreshing,
-      topActives,
       topProducts,
       trend,
     ],

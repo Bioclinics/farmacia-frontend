@@ -5,6 +5,5 @@ export const dashboardApi = {
   getAlerts: (params?: Record<string, unknown>) => client.get('/dashboard/alerts', { params }).then(res => res.data),
   getSalesTrend: (params?: Record<string, unknown>) => client.get('/dashboard/sales-trend', { params }).then(res => res.data),
   getTopProducts: (params?: Record<string, unknown>) => client.get('/dashboard/top-products', { params }).then(res => res.data),
-  getTopActives: (params?: Record<string, unknown>) => client.get('/dashboard/top-actives', { params }).then(res => res.data),
   getInventoryMovements: (params?: Record<string, unknown>) => client.get('/dashboard/inventory-movements', { params }).then(res => res.data),
 }

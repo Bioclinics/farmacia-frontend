@@ -241,7 +241,7 @@ const Exits: React.FC = () => {
     const loadOptions = async () => {
       try {
         const [productsResp, brandsResp, usersResp] = await Promise.all([
-          productsApi.list(),
+          productsApi.list({ limit: 500 }),
           brandsApi.list(),
           usersApi.list(),
         ])

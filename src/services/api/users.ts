@@ -8,7 +8,7 @@ export const usersApi = {
   remove: (id: number) => client.delete(`/users/${id}`).then(r => r.data),
   activate: (id: number) => client.patch(`/users/${id}/activate`).then(r => r.data),
   deactivate: (id: number) => client.patch(`/users/${id}/deactivate`).then(r => r.data),
-  listFiltered: (params: any) => client.get('/users', { params }).then(r => r.data),
+  listFiltered: (query?: string) => client.get('/users', { params: query ? { name: query } : undefined }).then(r => r.data),
 }
 
 export default usersApi

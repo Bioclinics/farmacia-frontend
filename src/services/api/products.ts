@@ -6,6 +6,8 @@ export const productsApi = {
   create: (payload: any) => client.post('/products', payload).then(r => r.data),
   update: (id: string | number, payload: any) => client.put(`/products/${id}`, payload).then(r => r.data),
   remove: (id: string | number) => client.delete(`/products/${id}`).then(r => r.data),
+  activate: (id: string | number) => client.patch(`/products/${id}/activate`).then(r => r.data),
+  deactivate: (id: string | number) => client.patch(`/products/${id}/deactivate`).then(r => r.data),
 }
 
 export const productTypesApi = {
