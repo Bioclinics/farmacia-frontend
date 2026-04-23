@@ -25,7 +25,7 @@ const Users: React.FC = () => {
   const fetch = async () => {
     setLoading(true)
     try {
-      const data = await usersApi.listFiltered(query ? { q: query } : undefined)
+      const data = await usersApi.listFiltered(query || undefined)
       let arr: any[] = []
       if (Array.isArray(data)) arr = data
       else if (Array.isArray(data?.items)) arr = data.items
@@ -72,8 +72,8 @@ const Users: React.FC = () => {
       showError('Campos requeridos', 'Nombre, email y usuario son obligatorios')
       return
     }
-    if (!editing && password.trim().length < 4) {
-      showError('Contraseña inválida', 'Mínimo 4 caracteres')
+    if (!editing && password.trim().length < 6) {
+      showError('Contraseña inválida', 'Mínimo 6 caracteres')
       return
     }
     try {

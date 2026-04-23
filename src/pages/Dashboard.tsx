@@ -34,7 +34,7 @@ const TopRow: React.FC = () => {
 
   const rangeLabel = useMemo(() => {
     if (range === 'today') return 'Hoy'
-    if (range === '7d') return 'ltimos 7 das'
+    if (range === '7d') return 'Últimos 7 días'
     return 'Este mes'
   }, [range])
 
@@ -71,7 +71,7 @@ const TopRow: React.FC = () => {
                 className={`px-3 py-1 rounded-full ${range === '7d' ? 'bg-primary text-white' : 'text-muted-foreground'}`}
                 onClick={() => setRange('7d')}
               >
-                7 das
+                7 días
               </button>
               <button
                 type="button"
@@ -167,7 +167,7 @@ const KpiRow: React.FC = () => {
       <Card className={kpiCardClass('neutral')}>
         <CardHeader>
           <CardTitle className="text-sm">Ventas del mes</CardTitle>
-          <CardDescription>Nmero de ventas</CardDescription>
+          <CardDescription>Número de ventas</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="text-2xl font-bold">{kpis.salesThisMonth}</div>
@@ -186,7 +186,7 @@ const KpiRow: React.FC = () => {
 
       <Card className={kpiCardClass('neutral')}>
         <CardHeader>
-          <CardTitle className="text-sm">Productos en catlogo</CardTitle>
+          <CardTitle className="text-sm">Productos en catálogo</CardTitle>
           <CardDescription>Activos</CardDescription>
         </CardHeader>
         <CardContent>
@@ -222,7 +222,7 @@ const InventoryAlertsAndTrend: React.FC = () => {
       <Card className="lg:col-span-1">
         <CardHeader>
           <CardTitle>Alertas de inventario</CardTitle>
-          <CardDescription>Productos en nivel crtico o bajo</CardDescription>
+          <CardDescription>Productos en nivel crítico o bajo</CardDescription>
         </CardHeader>
         <CardContent>
           {loading && alerts.length === 0 ? (
@@ -249,7 +249,7 @@ const InventoryAlertsAndTrend: React.FC = () => {
                       {alert.name}
                     </span>
                     <span className="text-[11px] text-muted-foreground">
-                      Stock: {alert.stock} · Mnimo: {alert.minStock}
+                      Stock: {alert.stock} · Mínimo: {alert.minStock}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1 items-end">
@@ -261,7 +261,7 @@ const InventoryAlertsAndTrend: React.FC = () => {
                           : 'bg-amber-500 text-white hover:bg-amber-600'
                       }
                     >
-                      {alert.severity === 'critical' ? 'Crtico' : 'Advertencia'}
+                      {alert.severity === 'critical' ? 'Crítico' : 'Advertencia'}
                     </Badge>
                     <Button
                       variant="outline"
@@ -282,7 +282,7 @@ const InventoryAlertsAndTrend: React.FC = () => {
       <Card className="lg:col-span-2">
         <CardHeader className="flex flex-row items-center justify-between gap-3">
           <div>
-            <CardTitle>Ventas por da</CardTitle>
+            <CardTitle>Ventas por día</CardTitle>
             <CardDescription>Serie temporal de ventas recientes</CardDescription>
           </div>
           <div className="inline-flex rounded-full bg-muted p-1 text-xs">
@@ -348,10 +348,10 @@ const InventoryAlertsAndTrend: React.FC = () => {
 }
 
 const BottomRow: React.FC = () => {
-  const { topProducts, topActives, movements, loading } = useDashboard()
+  const { topProducts, movements, loading } = useDashboard()
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       <Card className="xl:col-span-1">
         <CardHeader>
           <CardTitle>Top 5 productos vendidos</CardTitle>
@@ -361,7 +361,7 @@ const BottomRow: React.FC = () => {
           {loading && topProducts.length === 0 ? (
             <div className="h-48 rounded-xl bg-muted animate-pulse" />
           ) : topProducts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">An no hay datos de productos vendidos.</p>
+            <p className="text-sm text-muted-foreground">Aún no hay datos de productos vendidos.</p>
           ) : (
             <div className="w-full h-56">
               <ResponsiveContainer width="100%" height="100%">
@@ -385,37 +385,6 @@ const BottomRow: React.FC = () => {
                     }
                   />
                   <Bar dataKey="quantity" fill="#2e4999" radius={[4, 4, 4, 4]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="xl:col-span-1">
-        <CardHeader>
-          <CardTitle>Top 5 principios activos</CardTitle>
-          <CardDescription>Por cantidad vendida</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading && topActives.length === 0 ? (
-            <div className="h-48 rounded-xl bg-muted animate-pulse" />
-          ) : topActives.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              An no hay datos de principios activos. Se mostrarn aqu cuando existan ventas con composiciones.
-            </p>
-          ) : (
-            <div className="w-full h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={[...topActives].sort((a, b) => b.quantity - a.quantity)}
-                  margin={{ left: 0, right: 16, top: 10, bottom: 10 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                  <XAxis type="category" dataKey="name" fontSize={11} tickMargin={8} />
-                  <YAxis type="number" fontSize={11} />
-                  <Tooltip />
-                  <Bar dataKey="quantity" fill="#10b981" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

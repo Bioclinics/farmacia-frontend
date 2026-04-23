@@ -341,7 +341,7 @@ const Entries: React.FC = () => {
       try {
         const [laboratoriesResp, productsResp] = await Promise.all([
           laboratoriesApi.list(),
-          productsApi.list(),
+          productsApi.list({ limit: 500 }),
         ])
         if (!active) return
 
@@ -364,7 +364,7 @@ const Entries: React.FC = () => {
     return () => {
       active = false
     }
-  }, [selectedLab])
+  }, [])
 
   const handleSubmit = async () => {
     if (!selectedProduct) {

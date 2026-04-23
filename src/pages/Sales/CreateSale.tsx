@@ -47,7 +47,7 @@ const CreateSale: React.FC = () => {
   const [addingIds, setAddingIds] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
-    productsApi.list().then(d => {
+    productsApi.list({ limit: 500 }).then(d => {
       if (d && Array.isArray(d.data)) setProducts(d.data)
       else if (Array.isArray(d)) setProducts(d)
       else if (d?.items && Array.isArray(d.items)) setProducts(d.items)
@@ -357,7 +357,7 @@ const CreateSale: React.FC = () => {
                   {items.map((it, idx) => {
                     const product = products.find(p => (p.id_product ?? p.id) === (it.productId ?? it.id_product ?? it.idProduct))
                     const productName = product?.name ?? it.productId
-                    const subtotal = Number(it.price) * Number(it.quantity)
+                    const subtotal = getEffectiveUnitPrice(it) * Number(it.quantity)
 
                     const typeName = (product?.productType?.name ?? product?.typeName ?? '').toString().toLowerCase()
                     const subtypeName = (product?.subtype?.name ?? product?.subtypeName ?? '').toString().toLowerCase()

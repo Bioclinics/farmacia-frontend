@@ -254,7 +254,7 @@ const SalesReport: React.FC = () => {
       try {
         const [usersResp, productsResp] = await Promise.all([
           usersApi.list(),
-          productsApi.list(),
+          productsApi.list({ limit: 500 }),
         ])
         if (!active) return
         setUsers(normaliseArray(usersResp))
