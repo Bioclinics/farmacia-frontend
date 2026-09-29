@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useContext } from 'react'
 import { AuthContext } from '../../context/AuthContext'
+import { isAdmin as isAdminRole } from '../../constants/roles'
 import { productsApi, productTypesApi, brandsApi } from '../../services/api/products'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card'
 import { Button } from '../../components/ui/button'
@@ -9,7 +10,7 @@ import { Badge } from '../../components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
-import { showError, showToast, confirmDelete, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
+import { showError, showApiError, showToast, confirmDelete, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
 import { Package, Plus, Edit2, Trash2, CheckCircle2, XCircle, Loader2, Search } from 'lucide-react'
 
 const ProductList: React.FC = () => {
@@ -18,6 +19,8 @@ const ProductList: React.FC = () => {
 	const [query, setQuery] = useState('')
 	const [selectedType, setSelectedType] = useState<string>('all')
 	const [selectedBrand, setSelectedBrand] = useState<string>('all')
+	const [selectedStock, setSelectedStock] = useState<string>('all')
+	const [selectedFractionable, setSelectedFractionable] = useState<string>('all')
 	const [typesOptions, setTypesOptions] = useState<any[]>([])
 	const [brandsOptions, setBrandsOptions] = useState<any[]>([])
 	const [typesLoading, setTypesLoading] = useState(false)
@@ -29,7 +32,7 @@ const ProductList: React.FC = () => {
 	const [editing, setEditing] = useState<any | null>(null)
 	const [showForm, setShowForm] = useState(false)
 	const { user } = useContext(AuthContext)
-	const isAdmin = user?.idRole === 2
+	const isAdmin = isAdminRole(user?.idRole)
 
 	const fetchProducts = async (pageNum: number, limitNum: number, queryStr: string) => {
 		try {
@@ -38,6 +41,8 @@ const ProductList: React.FC = () => {
 			if (queryStr) params.name = queryStr
 			if (selectedType && selectedType !== 'all') params.type = Number(selectedType)
 			if (selectedBrand && selectedBrand !== 'all') params.brand = Number(selectedBrand)
+			if (selectedStock && selectedStock !== 'all') params.stockStatus = selectedStock
+			if (selectedFractionable && selectedFractionable !== 'all') params.fractionable = selectedFractionable === 'yes'
 			const data = await productsApi.list(params)
 
 			const itemsData = data?.data || data?.items || data || []
@@ -68,7 +73,7 @@ const ProductList: React.FC = () => {
 		}, 450)
 		return () => clearTimeout(timer)
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [query, selectedType, selectedBrand])
+	}, [query, selectedType, selectedBrand, selectedStock, selectedFractionable])
 
 	// load filter options
 	useEffect(() => {
@@ -113,7 +118,7 @@ const ProductList: React.FC = () => {
 			fetchProducts(page, limit, query)
 		} catch (err: any) {
 			closeLoading()
-			showError('Error', err?.message || 'Error actualizando estado')
+			showApiError('Error', err, 'Error actualizando estado')
 			console.error('[toggleActive] Error:', err)
 		}
 	}
@@ -129,7 +134,7 @@ const ProductList: React.FC = () => {
 			fetchProducts(page, limit, query)
 		} catch (err: any) {
 			closeLoading()
-			showError('Error', err?.message || 'Error eliminando producto')
+			showApiError('Error', err, 'Error eliminando producto')
 			console.error('[onDelete] Error:', err)
 		}
 	}
@@ -160,7 +165,7 @@ const ProductList: React.FC = () => {
 			fetchProducts(page, limit, query)
 		} catch (err: any) {
 			closeLoading()
-			showError('Error', err?.message || 'Error guardando producto')
+			showApiError('Error', err, 'Error guardando producto')
 			console.error('[submitForm] Error:', err)
 		}
 	}
@@ -190,7 +195,7 @@ const ProductList: React.FC = () => {
 						<div className="flex items-center gap-2">
 							<Search className="w-4 h-4 text-foreground/60" />
 							<Input
-								placeholder="Buscar por nombre..."
+								placeholder="Buscar por nombre, SKU o código de barras..."
 								value={query}
 								onChange={e => setQuery(e.target.value)}
 								className="max-w-sm"
@@ -231,6 +236,34 @@ const ProductList: React.FC = () => {
 											<SelectItem key={b.id_brand ?? b.id} value={String(b.id_brand ?? b.id)}>{b.name}</SelectItem>
 										))
 									)}
+								</SelectContent>
+							</Select>
+						</div>
+
+						{/* Stock filter */}
+						<div>
+							<Select value={selectedStock} onValueChange={val => { setSelectedStock(val); setPage(1) }}>
+								<SelectTrigger className="w-44">
+									<SelectValue placeholder="Estado de stock" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">Todo el stock</SelectItem>
+									<SelectItem value="low">Bajo stock</SelectItem>
+									<SelectItem value="out">Sin stock</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+
+						{/* Fractionable filter */}
+						<div>
+							<Select value={selectedFractionable} onValueChange={val => { setSelectedFractionable(val); setPage(1) }}>
+								<SelectTrigger className="w-44">
+									<SelectValue placeholder="Fraccionable" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="all">Todos</SelectItem>
+									<SelectItem value="yes">Fraccionables</SelectItem>
+									<SelectItem value="no">Solo por caja</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
@@ -380,6 +413,10 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 	const [price, setPrice] = useState(initial?.price ?? '')
 	const [stock, setStock] = useState(initial?.stock ?? '')
 	const [minStock, setMinStock] = useState(initial?.min_stock ?? initial?.minStock ?? '')
+	const [sku, setSku] = useState(initial?.sku ?? '')
+	const [barcode, setBarcode] = useState(initial?.barcode ?? '')
+	const [unitsPerPackage, setUnitsPerPackage] = useState(initial?.units_per_package ?? initial?.unitsPerPackage ?? 1)
+	const [isFractionable, setIsFractionable] = useState(Boolean(initial?.is_fractionable ?? initial?.isFractionable ?? false))
 	const [typeId, setTypeId] = useState(String(initial?.id_type ?? initial?.idType ?? ''))
 	const [brandId, setBrandId] = useState(String(initial?.id_brand ?? initial?.idBrand ?? initial?.brand?.id_brand ?? ''))
 	const [types, setTypes] = useState<any[]>([])
@@ -459,6 +496,12 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 			payload.minStock = numMinStock
 		}
 
+		if (String(sku).trim()) payload.sku = String(sku).trim()
+		if (String(barcode).trim()) payload.barcode = String(barcode).trim()
+		const numUnits = Number(unitsPerPackage || 1)
+		if (!isNaN(numUnits) && numUnits >= 1) payload.unitsPerPackage = numUnits
+		payload.isFractionable = Boolean(isFractionable)
+
 		setFormLoading(true)
 		try {
 			await onSave(payload)
@@ -488,6 +531,34 @@ const ProductForm: React.FC<ProductFormProps> = ({ initial, onCancel, onSave }) 
 			<div className="space-y-2">
 				<Label htmlFor="minStock">Stock mínimo</Label>
 				<Input id="minStock" type="number" step="1" placeholder="0" value={minStock} onChange={e => setMinStock(e.target.value)} disabled={formLoading} />
+			</div>
+
+			<div className="grid grid-cols-2 gap-4">
+				<div className="space-y-2">
+					<Label htmlFor="sku">SKU / Código interno</Label>
+					<Input id="sku" placeholder="MED-0001" value={sku} onChange={e => setSku(e.target.value)} disabled={formLoading} />
+				</div>
+				<div className="space-y-2">
+					<Label htmlFor="barcode">Código de barras</Label>
+					<Input id="barcode" placeholder="7700000000000" value={barcode} onChange={e => setBarcode(e.target.value)} disabled={formLoading} />
+				</div>
+			</div>
+
+			<div className="grid grid-cols-2 gap-4 items-end">
+				<div className="space-y-2">
+					<Label htmlFor="units">Unidades por paquete</Label>
+					<Input id="units" type="number" min="1" step="1" value={unitsPerPackage} onChange={e => setUnitsPerPackage(e.target.value)} disabled={formLoading} />
+				</div>
+				<label className="flex items-center gap-2 pb-2 text-sm">
+					<input
+						type="checkbox"
+						checked={Boolean(isFractionable)}
+						onChange={e => setIsFractionable(e.target.checked)}
+						disabled={formLoading}
+						className="h-4 w-4"
+					/>
+					Se puede vender por unidad
+				</label>
 			</div>
 
 			<div className="space-y-2">

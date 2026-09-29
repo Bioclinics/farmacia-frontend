@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '../../components/ui/select'
 import { Badge } from '../../components/ui/badge'
-import { showError, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
+import { showError, showApiError, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
 import {
   Plus,
   Package,
@@ -179,6 +179,8 @@ const Entries: React.FC = () => {
   const [unitsPerBox, setUnitsPerBox] = useState<number>(1)
   const [unitCost, setUnitCost] = useState<number>(0)
   const [reason, setReason] = useState<string>('')
+  const [lotCode, setLotCode] = useState<string>('')
+  const [expirationDate, setExpirationDate] = useState<string>('')
 
   const fetch = useCallback(async () => {
     setLoading(true)
@@ -383,6 +385,10 @@ const Entries: React.FC = () => {
       showError('Validación', 'Las unidades por caja deben ser mayores a 0')
       return
     }
+    if (!expirationDate) {
+      showError('Validación', 'La fecha de caducidad es obligatoria')
+      return
+    }
 
     setFormLoading(true)
     showLoading()
@@ -398,6 +404,8 @@ const Entries: React.FC = () => {
         subtotal: subtotalCalc,
         isAdjustment: false,
         reason,
+        lotCode: lotCode.trim() || undefined,
+        expirationDate,
       })
       closeLoading()
       setShowForm(false)
@@ -407,12 +415,14 @@ const Entries: React.FC = () => {
       setUnitsPerBox(1)
       setUnitCost(0)
       setReason('')
+      setLotCode('')
+      setExpirationDate('')
       showSuccess('Entrada registrada con éxito')
       fetch()
     } catch (err: any) {
       closeLoading()
       setFormLoading(false)
-      showError('Error', err?.message || 'Error registrando entrada')
+      showApiError('Error', err, 'Error registrando entrada')
     } finally {
       setFormLoading(false)
     }
@@ -853,6 +863,29 @@ const Entries: React.FC = () => {
                   step={0.01}
                   value={unitCost}
                   onChange={(event) => setUnitCost(Number(event.target.value) || 0)}
+                  disabled={formLoading}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="lotCode">N° de lote</Label>
+                <Input
+                  id="lotCode"
+                  placeholder="Ej: L-2026-001"
+                  value={lotCode}
+                  onChange={(event) => setLotCode(event.target.value)}
+                  disabled={formLoading}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="expiration">Fecha de caducidad *</Label>
+                <Input
+                  id="expiration"
+                  type="date"
+                  value={expirationDate}
+                  onChange={(event) => setExpirationDate(event.target.value)}
                   disabled={formLoading}
                 />
               </div>

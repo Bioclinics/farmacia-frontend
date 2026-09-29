@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
-import { RolesEnum } from '../../constants/roles'
+import { canSell } from '../../constants/roles'
 import { salesApi } from '../../services/api/sales'
 import { productsApi } from '../../services/api/products'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card'
@@ -10,6 +10,7 @@ import { Input } from '../../components/ui/input'
 import { Badge } from '../../components/ui/badge'
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '../../components/ui/select'
 import { showError, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
+import { generateReceiptPdf } from '../../lib/receipt'
 import { Plus, Trash2, ShoppingCart, AlertCircle, Search } from 'lucide-react'
 import { productTypesApi } from '../../services/api/products'
 
@@ -43,6 +44,7 @@ const CreateSale: React.FC = () => {
   const [types, setTypes] = useState<any[]>([])
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [loading, setLoading] = useState(false)
+  const [amountReceived, setAmountReceived] = useState<string>('')
   const lastAddRef = useRef<Record<string, number>>({})
   const [addingIds, setAddingIds] = useState<Record<string, boolean>>({})
 
@@ -65,7 +67,7 @@ const CreateSale: React.FC = () => {
   const { user } = useContext(AuthContext)
 
   useEffect(() => {
-    if (user && user.idRole !== RolesEnum.STAFF && user.idRole !== RolesEnum.ADMIN) {
+    if (user && !canSell(user.idRole)) {
       navigate('/ventas')
     }
   }, [user])
@@ -74,12 +76,12 @@ const CreateSale: React.FC = () => {
   const getProductForItem = (it: any) =>
     products.find(p => (p.id_product ?? p.id) === (it.productId ?? it.id_product ?? it.idProduct))
 
+  // Admite venta por unidad suelta si está marcado fraccionable y la caja trae >1 unidad.
   const isPillMedicineProduct = (product: any | undefined) => {
     if (!product) return false
-    const typeName = (product.productType?.name ?? product.typeName ?? '').toString().toLowerCase()
-    const subtypeName = (product.subtype?.name ?? product.subtypeName ?? '').toString().toLowerCase()
-    const unitsPerPackage = Number(product.units_per_package ?? product.unitsPerPackage ?? 1)
-    return typeName === 'medicamento' && subtypeName === 'pastilla' && unitsPerPackage > 1
+    const upp = Number(product.units_per_package ?? product.unitsPerPackage ?? 1)
+    const fractionable = product.is_fractionable ?? product.isFractionable ?? false
+    return Boolean(fractionable) && upp > 1
   }
 
   const getUnitsPerPackage = (product: any | undefined) => {
@@ -164,19 +166,25 @@ const CreateSale: React.FC = () => {
       const prod = products.find(p => (p.id_product ?? p.id) === (target.productId ?? target.idProduct ?? target.id_product))
       const isActive = typeof (prod?.is_active ?? prod?.isActive) === 'boolean' ? (prod?.is_active ?? prod?.isActive) : true
       const maxStock = Number(prod?.stock ?? 0)
+      const upp = getUnitsPerPackage(prod)
+      const mode = target.saleMode === 'UNIT' ? 'UNIT' : 'PACKAGE'
+      const maxAllowed = mode === 'UNIT' ? maxStock : Math.floor(maxStock / upp)
       let desired = Number(qty)
       if (Number.isNaN(desired) || desired < 1) desired = 1
       if (!isActive) {
         showError('Producto desactivado', 'Este producto fue desactivado y se ha removido del carrito')
         return newItems.filter((_, i) => i !== idx)
       }
-      if (maxStock <= 0) {
-        showError('Producto no disponible', 'Este producto no tiene stock')
+      if (maxAllowed <= 0) {
+        showError('Producto no disponible', 'Este producto no tiene stock suficiente')
         desired = 1
       }
-      if (desired > maxStock) {
-        showError('Stock insuficiente', `Máximo ${maxStock} unidades disponibles`)
-        desired = maxStock
+      if (desired > maxAllowed) {
+        showError(
+          'Stock insuficiente',
+          mode === 'UNIT' ? `Máximo ${maxAllowed} unidades disponibles` : `Máximo ${maxAllowed} caja(s) disponibles`,
+        )
+        desired = Math.max(1, maxAllowed)
       }
       newItems[idx].quantity = desired
       return newItems
@@ -194,7 +202,9 @@ const CreateSale: React.FC = () => {
         const isActive = typeof (prod?.is_active ?? prod?.isActive) === 'boolean' ? (prod?.is_active ?? prod?.isActive) : true
         if (!isActive) throw new Error(`El producto ${prod?.name ?? it.id_product} está desactivado`)
         if (available <= 0) throw new Error(`El producto ${prod?.name ?? it.id_product} no está disponible`)
-        if ((it.quantity ?? 0) > available) throw new Error(`Cantidad solicitada para ${prod?.name ?? it.id_product} supera el stock disponible (${available})`)
+        const upp = getUnitsPerPackage(prod)
+        const baseUnits = it.saleMode === 'UNIT' ? Number(it.quantity ?? 0) : Number(it.quantity ?? 0) * upp
+        if (baseUnits > available) throw new Error(`Cantidad solicitada para ${prod?.name ?? it.id_product} supera el stock disponible (${available} u)`)
       }
       const total = items.reduce((s, it) => {
         const unitPrice = getEffectiveUnitPrice(it)
@@ -209,21 +219,56 @@ const CreateSale: React.FC = () => {
         }
       } catch {}
 
+      const receivedNum = amountReceived.trim() !== '' ? Number(amountReceived) : null
+      if (receivedNum !== null && (!Number.isFinite(receivedNum) || receivedNum < total)) {
+        closeLoading()
+        setLoading(false)
+        showError('Monto insuficiente', `El monto recibido debe ser mayor o igual a Bs ${total.toFixed(2)}`)
+        return
+      }
+
       const payload = {
         idUser: userId,
         total,
-        items: items.map(it => ({ 
-          id_product: it.id_product, 
+        amountPaid: receivedNum ?? undefined,
+        items: items.map(it => ({
+          id_product: it.id_product,
           idProduct: it.id_product,
-          quantity: it.quantity, 
+          quantity: it.quantity,
+          saleMode: (it.saleMode === 'UNIT' ? 'UNIT' : 'PACKAGE') as 'PACKAGE' | 'UNIT',
           unit_price: getEffectiveUnitPrice(it),
           subtotal: getEffectiveUnitPrice(it) * it.quantity
         }))
       }
 
-      await salesApi.create(payload)
+      const res = await salesApi.create(payload)
+      // Genera el recibo en PDF automáticamente.
+      try {
+        const sale = res?.sale ?? res
+        generateReceiptPdf({
+          saleId: sale?.id ?? '—',
+          date: sale?.created_at ?? new Date().toISOString(),
+          seller: user?.username,
+          items: items.map((it) => {
+            const prod = getProductForItem(it)
+            const up = getEffectiveUnitPrice(it)
+            return {
+              name: prod?.name ?? `#${it.id_product}`,
+              quantity: Number(it.quantity),
+              unitPrice: up,
+              subtotal: up * Number(it.quantity),
+            }
+          }),
+          total,
+          amountPaid: sale?.amountPaid ?? receivedNum ?? undefined,
+          changeGiven: sale?.changeGiven ?? (receivedNum !== null ? receivedNum - total : undefined),
+        })
+      } catch {
+        /* el recibo es opcional, no interrumpe la venta */
+      }
       closeLoading()
       setItems([])
+      setAmountReceived('')
       showSuccess('Venta registrada con éxito')
     } catch (err: any) {
       closeLoading()
@@ -238,6 +283,11 @@ const CreateSale: React.FC = () => {
     const unitPrice = getEffectiveUnitPrice(it)
     return s + unitPrice * Number(it.quantity || 0)
   }, 0)
+
+  const hasReceived = amountReceived.trim() !== ''
+  const received = hasReceived ? Number(amountReceived) : 0
+  const change = received - total
+  const insufficient = hasReceived && (!Number.isFinite(received) || received < total)
 
   return (
     <div className="space-y-6">
@@ -288,7 +338,11 @@ const CreateSale: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-auto pr-2">
                   {products
                     .filter((p: any) => {
-                      const matchesQuery = !query || (p.name || '').toLowerCase().includes(query.toLowerCase())
+                      const q = query.toLowerCase()
+                      const matchesQuery = !query
+                        || (p.name || '').toLowerCase().includes(q)
+                        || (p.sku || '').toLowerCase().includes(q)
+                        || (p.barcode || '').toLowerCase().includes(q)
                       const matchesType = typeFilter === 'all' || String(p.id_type ?? p.idType ?? p.typeId ?? p.id_product_type ?? p.id) === String(typeFilter)
                       return matchesQuery && matchesType
                     })
@@ -359,10 +413,8 @@ const CreateSale: React.FC = () => {
                     const productName = product?.name ?? it.productId
                     const subtotal = getEffectiveUnitPrice(it) * Number(it.quantity)
 
-                    const typeName = (product?.productType?.name ?? product?.typeName ?? '').toString().toLowerCase()
-                    const subtypeName = (product?.subtype?.name ?? product?.subtypeName ?? '').toString().toLowerCase()
-                    const unitsPerPackage = Number(product?.units_per_package ?? product?.unitsPerPackage ?? 1)
-                    const isPillMedicine = typeName === 'medicamento' && subtypeName === 'pastilla' && unitsPerPackage > 1
+                    const unitsPerPackage = getUnitsPerPackage(product)
+                    const isPillMedicine = isPillMedicineProduct(product)
                     const saleMode = it.saleMode === 'UNIT' || it.saleMode === 'PACKAGE' ? it.saleMode : 'PACKAGE'
 
                     const setSaleMode = (mode: 'PACKAGE' | 'UNIT') => {
@@ -439,15 +491,61 @@ const CreateSale: React.FC = () => {
                 </div>
               )}
 
-              {/* Total y botón */}
+              {/* Total, pago y vuelto */}
               <div className="mt-6 pt-4 border-t border-border">
-                <div className="mb-4">
+                <div className="mb-3">
                   <p className="text-sm text-foreground/70">Total a cobrar</p>
                   <p className="text-3xl font-bold text-primary">Bs {total.toFixed(2)}</p>
                 </div>
+
+                {/* Calculadora de vuelto — ayuda al vendedor */}
+                <div className="mb-4 space-y-2">
+                  <label className="text-sm text-foreground/70">Monto recibido (Bs)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="Ej: 100"
+                    value={amountReceived}
+                    onChange={e => setAmountReceived(e.target.value)}
+                    disabled={loading || items.length === 0}
+                    className="h-10"
+                  />
+                  <div className="flex gap-2 flex-wrap">
+                    {[20, 50, 100, 200].map(v => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setAmountReceived(String(v))}
+                        className="px-2 py-1 text-xs rounded border border-border hover:bg-secondary/40"
+                      >
+                        Bs {v}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setAmountReceived(total.toFixed(2))}
+                      className="px-2 py-1 text-xs rounded border border-border hover:bg-secondary/40"
+                    >
+                      Exacto
+                    </button>
+                  </div>
+                  {hasReceived && (
+                    <div
+                      className={`flex items-center justify-between rounded-md px-3 py-2 text-sm font-semibold ${
+                        insufficient ? 'bg-destructive/10 text-destructive' : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      <span>Vuelto</span>
+                      <span>{insufficient ? 'Monto insuficiente' : `Bs ${change.toFixed(2)}`}</span>
+                    </div>
+                  )}
+                </div>
+
                 <Button
                   onClick={submit}
-                  disabled={loading || items.length === 0}
+                  disabled={loading || items.length === 0 || insufficient}
                   className="w-full h-10 bg-primary hover:bg-primary/90 text-white"
                 >
                   {loading ? (

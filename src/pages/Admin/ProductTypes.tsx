@@ -18,8 +18,8 @@ import {
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
-import { confirmDelete, showError, showSuccess } from '../../lib/sweet-alert'
-import { Trash2, Edit2, Plus } from 'lucide-react'
+import { confirmDelete, showError, showApiError, showSuccess } from '../../lib/sweet-alert'
+import { Trash2, Edit2, Plus, Search } from 'lucide-react'
 
 const ProductTypes: React.FC = () => {
   const [items, setItems] = useState<any[]>([])
@@ -27,6 +27,7 @@ const ProductTypes: React.FC = () => {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<any | null>(null)
   const [name, setName] = useState<string>('')
+  const [query, setQuery] = useState('')
 
   const fetch = async () => {
     setLoading(true)
@@ -74,7 +75,7 @@ const ProductTypes: React.FC = () => {
       setShowForm(false)
       fetch()
     } catch (err: any) {
-      showError('Error', err?.message || 'Error guardando tipo de producto')
+      showApiError('Error', err, 'Error guardando tipo de producto')
     }
   }
 
@@ -88,7 +89,7 @@ const ProductTypes: React.FC = () => {
       showSuccess('Tipo de producto eliminado')
       fetch()
     } catch (err: any) {
-      showError('Error', err?.message || 'Error eliminando tipo de producto')
+      showApiError('Error', err, 'Error eliminando tipo de producto')
     }
   }
 
@@ -104,6 +105,13 @@ const ProductTypes: React.FC = () => {
           Nuevo tipo
         </Button>
       </div>
+
+      <Card className="p-4">
+        <div className="flex items-center gap-2 max-w-sm">
+          <Search className="w-4 h-4 text-muted-foreground" />
+          <Input placeholder="Buscar por nombre" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      </Card>
 
       <Card>
         {loading ? (
@@ -122,14 +130,14 @@ const ProductTypes: React.FC = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.length === 0 ? (
+              {items.filter((it: any) => !query || (it.name ?? '').toLowerCase().includes(query.trim().toLowerCase())).length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={2} className="text-center text-muted-foreground py-8">
-                    No hay tipos de productos
+                    No hay tipos que coincidan
                   </TableCell>
                 </TableRow>
               ) : (
-                items.map((item: any) => (
+                items.filter((it: any) => !query || (it.name ?? '').toLowerCase().includes(query.trim().toLowerCase())).map((item: any) => (
                   <TableRow key={item.id_type || item.id_product_type || item.id}>
                     <TableCell className="font-medium">{item.name}</TableCell>
                     <TableCell className="text-right">

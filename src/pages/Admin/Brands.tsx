@@ -18,8 +18,8 @@ import {
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Card } from '../../components/ui/card'
-import { confirmDelete, showError, showSuccess } from '../../lib/sweet-alert'
-import { Edit2, Plus, Tags, Trash2 } from 'lucide-react'
+import { confirmDelete, showError, showApiError, showSuccess } from '../../lib/sweet-alert'
+import { Edit2, Plus, Tags, Trash2, Search } from 'lucide-react'
 
 interface BrandItem {
   id_brand?: number
@@ -33,6 +33,7 @@ const Brands: React.FC = () => {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<BrandItem | null>(null)
   const [name, setName] = useState('')
+  const [query, setQuery] = useState('')
 
   const loadBrands = async () => {
     setLoading(true)
@@ -84,8 +85,7 @@ const Brands: React.FC = () => {
       setShowForm(false)
       loadBrands()
     } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || 'Error guardando la marca'
-      showError('Error', message)
+      showApiError('Error', error, 'Error guardando la marca')
     }
   }
 
@@ -99,8 +99,7 @@ const Brands: React.FC = () => {
       showSuccess('Marca eliminada')
       loadBrands()
     } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || 'Error eliminando la marca'
-      showError('Error', message)
+      showApiError('Error', error, 'Error eliminando la marca')
     }
   }
 
@@ -120,6 +119,13 @@ const Brands: React.FC = () => {
         </Button>
       </div>
 
+      <Card className="p-4">
+        <div className="flex items-center gap-2 max-w-sm">
+          <Search className="w-4 h-4 text-muted-foreground" />
+          <Input placeholder="Buscar por nombre" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      </Card>
+
       <Card>
         {loading ? (
           <div className="p-12 text-center">
@@ -137,14 +143,14 @@ const Brands: React.FC = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.length === 0 ? (
+              {items.filter((b) => !query || b.name.toLowerCase().includes(query.trim().toLowerCase())).length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={2} className="text-center text-muted-foreground py-8">
-                    No hay marcas registradas
+                    No hay marcas que coincidan
                   </TableCell>
                 </TableRow>
               ) : (
-                items.map(brand => (
+                items.filter((b) => !query || b.name.toLowerCase().includes(query.trim().toLowerCase())).map(brand => (
                   <TableRow key={brand.id_brand ?? brand.id}>
                     <TableCell className="font-medium">{brand.name}</TableCell>
                     <TableCell className="text-right">

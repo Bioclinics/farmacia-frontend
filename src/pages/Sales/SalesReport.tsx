@@ -1,5 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useContext, useEffect, useMemo, useState } from 'react'
 import { salesApi } from '../../services/api/sales'
+import { AuthContext } from '../../context/AuthContext'
+import { isAdmin as isAdminRole } from '../../constants/roles'
+import { confirmDelete, showApiError, showSuccess } from '../../lib/sweet-alert'
+import { generateReceiptPdf } from '../../lib/receipt'
+import { downloadCsv } from '../../lib/export-csv'
 import { usersApi } from '../../services/api/users'
 import { productsApi } from '../../services/api/products'
 import { productOutputsApi } from '../../services/api/productOutputs'
@@ -11,7 +16,7 @@ import { Label } from '../../components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog'
-import { Eye, BarChart3, CalendarDays, Filter, RefreshCcw, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Eye, BarChart3, CalendarDays, Filter, RefreshCcw, ChevronLeft, ChevronRight, Printer, Ban, Download } from 'lucide-react'
 
 const formatDateInput = (date: Date): string => {
   const year = date.getUTCFullYear()
@@ -247,6 +252,8 @@ const SalesReport: React.FC = () => {
   const [reloadToken, setReloadToken] = useState(0)
 
   const { summaryDate, startDate, endDate, userId, productId } = filters
+  const { user } = useContext(AuthContext)
+  const admin = isAdminRole(user?.idRole)
 
   useEffect(() => {
     let active = true
@@ -479,6 +486,48 @@ const SalesReport: React.FC = () => {
 
   const handleRefresh = () => setReloadToken(prev => prev + 1)
 
+  const handleVoid = async (sale: ReportSale) => {
+    const result = await confirmDelete('¿Anular esta venta? Se restaurará el stock de los productos.')
+    if (!result.isConfirmed) return
+    try {
+      await salesApi.void(sale.id)
+      showSuccess('Venta anulada y stock restaurado')
+      handleRefresh()
+    } catch (err) {
+      showApiError('Error', err, 'No se pudo anular la venta')
+    }
+  }
+
+  const handleReceipt = (sale: ReportSale) => {
+    generateReceiptPdf({
+      saleId: sale.id,
+      date: sale.createdAt ?? new Date().toISOString(),
+      seller: sale.user?.username,
+      items: sale.items.map((it) => ({
+        name: it.productName,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        subtotal: it.subtotal,
+      })),
+      total: sale.total,
+    })
+  }
+
+  const handleExportCsv = () => {
+    const rows = (report?.data ?? []).map((s) => [
+      s.id,
+      formatDateTime(s.createdAt),
+      s.user?.name ?? '',
+      s.items.map((i) => `${i.productName} x${i.quantity}`).join(' | '),
+      s.total.toFixed(2),
+    ])
+    downloadCsv(
+      `ventas-${summary.targetDate}.csv`,
+      ['# Venta', 'Fecha', 'Usuario', 'Productos', 'Total'],
+      rows,
+    )
+  }
+
   const handleClearFilters = () => {
     const today = getTodayString()
     setFilters({
@@ -506,6 +555,15 @@ const SalesReport: React.FC = () => {
           <Button variant="outline" className="gap-2" onClick={handleRefresh} disabled={loading}>
             <RefreshCcw className="w-4 h-4" />
             Actualizar
+          </Button>
+          <Button
+            variant="outline"
+            className="gap-2"
+            onClick={handleExportCsv}
+            disabled={!report || report.data.length === 0}
+          >
+            <Download className="w-4 h-4" />
+            Exportar CSV
           </Button>
           <Button
             variant="outline"
@@ -739,15 +797,35 @@ const SalesReport: React.FC = () => {
                           {formatCurrency(sale.total)}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            onClick={() => setSelectedSale(sale)}
-                          >
-                            <Eye className="w-4 h-4" />
-                            Ver detalle
-                          </Button>
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="gap-2"
+                              onClick={() => setSelectedSale(sale)}
+                            >
+                              <Eye className="w-4 h-4" />
+                              Detalle
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              title="Recibo PDF"
+                              onClick={() => handleReceipt(sale)}
+                            >
+                              <Printer className="w-4 h-4" />
+                            </Button>
+                            {admin && (
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                title="Anular venta"
+                                onClick={() => handleVoid(sale)}
+                              >
+                                <Ban className="w-4 h-4" />
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))

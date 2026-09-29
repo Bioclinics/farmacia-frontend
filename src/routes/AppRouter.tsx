@@ -1,6 +1,7 @@
 import React, { useContext } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthContext } from '../context/AuthContext'
+import { isAdmin, canSell } from '../constants/roles'
 import Layout from '../components/layout/Layout'
 import ProductList from '../pages/Products/ProductList'
 import Login from '../pages/Auth/Login'
@@ -14,6 +15,9 @@ import ProductTypes from '../pages/Admin/ProductTypes'
 import Laboratories from '../pages/Admin/Laboratories'
 import Brands from '../pages/Admin/Brands'
 import AuditLogs from '../pages/Admin/AuditLogs'
+import Lots from '../pages/Admin/Lots'
+import CashClosing from '../pages/Admin/CashClosing'
+import Reports from '../pages/Admin/Reports'
 
 const AppRouter: React.FC = () => {
   const { token, ready, user } = useContext(AuthContext)
@@ -30,17 +34,20 @@ const AppRouter: React.FC = () => {
         >
           <Route index element={<Dashboard />} />
           <Route path="productos" element={<ProductList />} />
-          {(user?.idRole === 3 || user?.idRole === 2) && (
+          {canSell(user?.idRole) && (
             <Route path="ventas/crear" element={<CreateSale />} />
           )}
           <Route path="ventas" element={<SalesReport />} />
-          {user?.idRole === 2 && (
+          {isAdmin(user?.idRole) && (
             <>
               <Route path="usuarios" element={<AdminUsers />} />
               <Route path="tipos-productos" element={<ProductTypes />} />
               <Route path="laboratorios" element={<Laboratories />} />
               <Route path="marcas" element={<Brands />} />
-<Route path="auditoria" element={<AuditLogs />} />
+              <Route path="lotes" element={<Lots />} />
+              <Route path="cierre-caja" element={<CashClosing />} />
+              <Route path="reportes" element={<Reports />} />
+              <Route path="auditoria" element={<AuditLogs />} />
             </>
           )}
           <Route path="entradas" element={<Entries />} />

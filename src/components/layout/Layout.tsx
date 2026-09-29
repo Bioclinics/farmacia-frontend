@@ -1,6 +1,7 @@
 import React, { useState, useContext } from 'react'
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { AuthContext } from '../../context/AuthContext'
+import { isAdmin as isAdminRole } from '../../constants/roles'
 import { Button } from '../ui/button'
 import { cn } from '../../lib/utils'
 import {
@@ -17,6 +18,9 @@ import {
   ChevronRight,
   Tags,
   ClipboardList,
+  CalendarClock,
+  Wallet,
+  BarChart3,
 } from 'lucide-react'
 
 interface SidebarLink {
@@ -31,7 +35,7 @@ const Sidebar: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState(false)
   const { logout, user } = useContext(AuthContext)
   const navigate = useNavigate()
-  const isAdmin = user?.idRole === 2
+  const isAdmin = isAdminRole(user?.idRole)
 
   const staffLinks: SidebarLink[] = [
     { name: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" />, key: 'dashboard', to: '/' },
@@ -47,7 +51,10 @@ const Sidebar: React.FC = () => {
     { name: 'Tipos de Productos', icon: <Settings className="w-5 h-5" />, key: 'tipos-productos', to: '/tipos-productos', section: 'admin' },
     { name: 'Laboratorios', icon: <Settings className="w-5 h-5" />, key: 'laboratorios', to: '/laboratorios', section: 'admin' },
     { name: 'Marcas', icon: <Tags className="w-5 h-5" />, key: 'marcas', to: '/marcas', section: 'admin' },
-{ name: 'Logs de auditoría', icon: <ClipboardList className="w-5 h-5" />, key: 'auditoria', to: '/auditoria', section: 'admin' },
+    { name: 'Lotes y caducidad', icon: <CalendarClock className="w-5 h-5" />, key: 'lotes', to: '/lotes', section: 'admin' },
+    { name: 'Cierre de caja', icon: <Wallet className="w-5 h-5" />, key: 'cierre-caja', to: '/cierre-caja', section: 'admin' },
+    { name: 'Reportes', icon: <BarChart3 className="w-5 h-5" />, key: 'reportes', to: '/reportes', section: 'admin' },
+    { name: 'Logs de auditoría', icon: <ClipboardList className="w-5 h-5" />, key: 'auditoria', to: '/auditoria', section: 'admin' },
   ]
 
   const handleLogout = () => {

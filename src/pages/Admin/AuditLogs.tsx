@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { auditLogsApi } from '../../services/api/auditLogs'
 import type { AuditLogDetail, AuditLogListItem } from '../../services/api/auditLogs'
 import { usersApi } from '../../services/api/users'
+import { productsApi } from '../../services/api/products'
 import { Card } from '../../components/ui/card'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -26,6 +27,236 @@ interface MinimalUserOption {
 
 const LIMIT = 20
 
+// Etiquetas legibles para las claves más comunes de los datos auditados.
+const FIELD_LABELS: Record<string, string> = {
+  items: 'Productos',
+  quantity: 'Cantidad',
+  saleMode: 'Modo de venta',
+  subtotal: 'Subtotal',
+  idProduct: 'ID producto',
+  unitPrice: 'Precio unitario',
+  amountPaid: 'Monto recibido',
+  changeGiven: 'Vuelto',
+  total: 'Total',
+  idUser: 'ID usuario',
+  idStaff: 'Vendedor',
+  notes: 'Notas',
+  name: 'Nombre',
+  email: 'Email',
+  username: 'Usuario',
+  idRole: 'Rol',
+  price: 'Precio',
+  stock: 'Stock',
+  minStock: 'Stock mínimo',
+  idType: 'Tipo de producto',
+  idBrand: 'Marca',
+  idLaboratory: 'Laboratorio',
+  isActive: 'Activo',
+  isFractionable: 'Fraccionable',
+  unitsPerPackage: 'Unidades por caja',
+  unitsPerBox: 'Unidades por caja',
+  unitCost: 'Costo unitario',
+  sku: 'SKU',
+  barcode: 'Código de barras',
+  lotCode: 'N° de lote',
+  expirationDate: 'Fecha de caducidad',
+  reason: 'Motivo',
+  isAdjustment: 'Es ajuste',
+}
+
+const SALE_MODE_LABELS: Record<string, string> = {
+  PACKAGE: 'Caja',
+  UNIT: 'Unidad',
+}
+
+const ACTION_STYLE: Record<string, string> = {
+  CREATE: 'bg-emerald-100 text-emerald-700',
+  UPDATE: 'bg-amber-100 text-amber-700',
+  DELETE: 'bg-red-100 text-red-700',
+}
+
+const humanizeKey = (key: string): string =>
+  FIELD_LABELS[key] ??
+  key
+    .replace(/_/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/^./, (c) => c.toUpperCase())
+
+const formatLeaf = (key: string, value: unknown): string => {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'boolean') return value ? 'Sí' : 'No'
+  if (key === 'saleMode' && typeof value === 'string') return SALE_MODE_LABELS[value] ?? value
+  return String(value)
+}
+
+// Evita mostrar claves duplicadas tipo idProduct / id_product (mismo dato).
+const dedupeEntries = (obj: Record<string, unknown>): [string, unknown][] => {
+  const seen = new Set<string>()
+  return Object.entries(obj).filter(([k]) => {
+    const norm = k.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (seen.has(norm)) return false
+    seen.add(norm)
+    return true
+  })
+}
+
+type ProductMap = Record<number, string>
+
+const MONEY_KEYS = new Set([
+  'subtotal',
+  'total',
+  'amountpaid',
+  'changegiven',
+  'price',
+  'unitprice',
+  'unitcost',
+])
+const normKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '')
+const money = (v: unknown) => `Bs ${Number(v ?? 0).toFixed(2)}`
+const isNumericLike = (v: unknown) =>
+  typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)))
+
+// Valor "hoja" con formato amigable (badges, dinero, nombre de producto).
+const LeafValue: React.FC<{ keyName: string; value: unknown; products: ProductMap }> = ({
+  keyName,
+  value,
+  products,
+}) => {
+  const nk = normKey(keyName)
+  if (typeof value === 'boolean') {
+    return (
+      <span
+        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+          value ? 'bg-emerald-100 text-emerald-700' : 'bg-muted text-muted-foreground'
+        }`}
+      >
+        {value ? 'Sí' : 'No'}
+      </span>
+    )
+  }
+  if (nk === 'idproduct' && isNumericLike(value)) {
+    const name = products[Number(value)]
+    return <span className="font-medium">{name ?? `Producto #${value}`}</span>
+  }
+  if (keyName === 'saleMode') {
+    return (
+      <span className="inline-flex rounded-full border border-border px-2 py-0.5 text-xs">
+        {SALE_MODE_LABELS[String(value)] ?? String(value)}
+      </span>
+    )
+  }
+  if (MONEY_KEYS.has(nk) && isNumericLike(value)) {
+    return <span className="font-semibold text-primary">{money(value)}</span>
+  }
+  return <span className="break-words text-right font-medium">{formatLeaf(keyName, value)}</span>
+}
+
+// Vista tipo recibo para los productos de una venta.
+const SaleItemsView: React.FC<{ items: Record<string, unknown>[]; products: ProductMap }> = ({
+  items,
+  products,
+}) => (
+  <div className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60 bg-background">
+    {items.map((it, i) => {
+      const pid = Number(it.idProduct ?? it.id_product)
+      const name = products[pid] ?? `Producto #${pid}`
+      const qty = Number(it.quantity ?? 0)
+      const mode = it.saleMode === 'UNIT' ? 'Unidad' : 'Caja'
+      const unit = Number(it.unitPrice ?? it.unit_price ?? 0)
+      const subtotal = Number(it.subtotal ?? 0)
+      return (
+        <div key={i} className="flex items-center justify-between gap-3 px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+              {qty}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium">{name}</div>
+              <div className="text-xs text-muted-foreground">
+                {mode} · {money(unit)} c/u
+              </div>
+            </div>
+          </div>
+          <div className="shrink-0 text-sm font-semibold text-primary">{money(subtotal)}</div>
+        </div>
+      )
+    })}
+  </div>
+)
+
+const DataObject: React.FC<{ obj: Record<string, unknown>; products: ProductMap }> = ({
+  obj,
+  products,
+}) => (
+  <div className="space-y-2">
+    {dedupeEntries(obj).map(([key, value]) => {
+      const isObjectArray =
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every((x) => x && typeof x === 'object' && !Array.isArray(x))
+
+      if (isObjectArray && normKey(key) === 'items') {
+        const arr = value as Record<string, unknown>[]
+        return (
+          <div key={key} className="space-y-1.5">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {humanizeKey(key)} ({arr.length})
+            </div>
+            <SaleItemsView items={arr} products={products} />
+          </div>
+        )
+      }
+
+      if (isObjectArray) {
+        const arr = value as Record<string, unknown>[]
+        return (
+          <div key={key} className="space-y-1.5">
+            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {humanizeKey(key)} ({arr.length})
+            </div>
+            <div className="space-y-1.5">
+              {arr.map((item, i) => (
+                <div key={i} className="rounded-md border border-border/60 bg-background/70 p-2">
+                  <DataObject obj={item} products={products} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      }
+
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        return (
+          <div key={key} className="space-y-1">
+            <div className="text-xs font-semibold text-muted-foreground">{humanizeKey(key)}</div>
+            <div className="border-l border-border/60 pl-3">
+              <DataObject obj={value as Record<string, unknown>} products={products} />
+            </div>
+          </div>
+        )
+      }
+
+      if (Array.isArray(value)) {
+        return (
+          <div key={key} className="flex items-start justify-between gap-3 text-sm">
+            <span className="shrink-0 text-muted-foreground">{humanizeKey(key)}</span>
+            <span className="break-words text-right font-medium">
+              {value.map((v) => formatLeaf(key, v)).join(', ') || '—'}
+            </span>
+          </div>
+        )
+      }
+
+      return (
+        <div key={key} className="flex items-start justify-between gap-3 text-sm">
+          <span className="shrink-0 text-muted-foreground">{humanizeKey(key)}</span>
+          <LeafValue keyName={key} value={value} products={products} />
+        </div>
+      )
+    })}
+  </div>
+)
+
 const AuditLogs: React.FC = () => {
   const [logs, setLogs] = useState<AuditLogListItem[]>([])
   const [pagination, setPagination] = useState<PaginationState>({ page: 1, limit: LIMIT, total: 0 })
@@ -42,6 +273,7 @@ const AuditLogs: React.FC = () => {
   const [recordId, setRecordId] = useState('')
 
   const [usersOptions, setUsersOptions] = useState<MinimalUserOption[]>([])
+  const [productsMap, setProductsMap] = useState<ProductMap>({})
 
   const [detailOpen, setDetailOpen] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -66,6 +298,21 @@ const AuditLogs: React.FC = () => {
       console.error(error)
       setUsersOptions([])
       showError('Error', 'No se pudo cargar la lista de usuarios para los filtros')
+    }
+  }
+
+  const fetchProductsMap = async () => {
+    try {
+      const res = await productsApi.list({ limit: 1000 })
+      const arr = (res?.data ?? (Array.isArray(res) ? res : [])) as any[]
+      const map: ProductMap = {}
+      arr.forEach((p) => {
+        const id = Number(p.id_product ?? p.id)
+        if (id) map[id] = p.name
+      })
+      setProductsMap(map)
+    } catch {
+      setProductsMap({})
     }
   }
 
@@ -137,6 +384,7 @@ const AuditLogs: React.FC = () => {
 
   useEffect(() => {
     fetchUsers()
+    fetchProductsMap()
     fetchLogs(1)
   }, [])
 
@@ -157,9 +405,9 @@ const AuditLogs: React.FC = () => {
       return <p className="text-sm text-muted-foreground">{emptyLabel}</p>
     }
     return (
-      <pre className="bg-muted/60 rounded-md p-3 text-xs overflow-x-auto max-h-64 whitespace-pre-wrap">
-        {JSON.stringify(data, null, 2)}
-      </pre>
+      <div className="bg-muted/40 rounded-md p-3 max-h-72 overflow-y-auto">
+        <DataObject obj={data} products={productsMap} />
+      </div>
     )
   }
 
@@ -352,7 +600,15 @@ const AuditLogs: React.FC = () => {
                     </div>
                     <div className="flex justify-between gap-2">
                       <dt className="text-muted-foreground">Acción</dt>
-                      <dd className="font-medium">{detail.action}</dd>
+                      <dd>
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            ACTION_STYLE[detail.action] ?? 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          {detail.action}
+                        </span>
+                      </dd>
                     </div>
                     <div className="flex justify-between gap-2">
                       <dt className="text-muted-foreground">Tabla</dt>

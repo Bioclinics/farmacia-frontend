@@ -18,6 +18,43 @@ export const confirmDelete = (title: string = '¿Eliminar?') => {
 }
 
 /**
+ * Extrae el mensaje de error real de una respuesta de API (axios).
+ * El backend (NestJS/class-validator) pone el detalle en `response.data.message`
+ * (que puede ser un string o un array de strings), NO en `error.message`
+ * (que es el genérico "Request failed with status code 4xx").
+ */
+export const getApiErrorMessage = (
+  error: unknown,
+  fallback = 'Ocurrió un error inesperado',
+): string => {
+  const err = error as {
+    response?: { data?: { message?: unknown; error?: unknown } }
+    message?: string
+  }
+  const raw = err?.response?.data?.message ?? err?.response?.data?.error ?? err?.message
+
+  if (Array.isArray(raw)) {
+    const joined = raw.filter(Boolean).map(String).join('. ')
+    return joined || fallback
+  }
+  if (raw && typeof raw === 'object') {
+    try {
+      return JSON.stringify(raw)
+    } catch {
+      return fallback
+    }
+  }
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw : fallback
+}
+
+/**
+ * Muestra un error de API extrayendo el mensaje real del backend.
+ */
+export const showApiError = (title: string, error: unknown, fallback?: string) => {
+  return showError(title, getApiErrorMessage(error, fallback))
+}
+
+/**
  * Mostrar error
  */
 export const showError = (title: string, message?: string) => {

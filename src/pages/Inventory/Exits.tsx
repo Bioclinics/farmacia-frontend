@@ -28,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../components/ui/select'
-import { showError, showSuccess } from '../../lib/sweet-alert'
+import { showError, showApiError, showSuccess } from '../../lib/sweet-alert'
 import { Plus, Eye, RefreshCcw, Filter } from 'lucide-react'
 
 const initialFilters = {
@@ -353,7 +353,7 @@ const Exits: React.FC = () => {
       setShowForm(false)
       await fetch()
     } catch (err: any) {
-      showError('Error', err?.message || 'Error registrando salida')
+      showApiError('Error', err, 'Error registrando salida')
     }
   }
 

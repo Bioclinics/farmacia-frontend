@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { dashboardApi } from '../services/api/dashboard'
+import type { ExpirationAlert } from '../types/api'
 
 export type DashboardRange = 'today' | '7d' | 'month'
 
@@ -50,6 +51,7 @@ interface DashboardState {
   trend: DashboardTrendPoint[]
   topProducts: DashboardTopProduct[]
   movements: DashboardInventoryMovement[]
+  expirationAlerts: ExpirationAlert[]
   loading: boolean
   refreshing: boolean
   error: string | null
@@ -88,12 +90,33 @@ const getRangeDates = (range: DashboardRange): { start: string; end: string } =>
   return { start: end, end }
 }
 
+/** Rellena con 0 los días sin ventas para que la tendencia sea una línea continua. */
+const fillTrendGaps = (
+  start: string,
+  end: string,
+  points: DashboardTrendPoint[],
+): DashboardTrendPoint[] => {
+  const map = new Map(points.map((p) => [p.date, p]))
+  const out: DashboardTrendPoint[] = []
+  const cur = new Date(`${start}T00:00:00`)
+  const last = new Date(`${end}T00:00:00`)
+  let guard = 0
+  while (cur <= last && guard < 400) {
+    const key = formatDateKey(cur)
+    out.push(map.get(key) ?? { date: key, salesCount: 0, totalAmount: 0 })
+    cur.setDate(cur.getDate() + 1)
+    guard++
+  }
+  return out
+}
+
 export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [kpis, setKpis] = useState<DashboardKpis | null>(null)
   const [alerts, setAlerts] = useState<DashboardInventoryAlert[]>([])
   const [trend, setTrend] = useState<DashboardTrendPoint[]>([])
   const [topProducts, setTopProducts] = useState<DashboardTopProduct[]>([])
   const [movements, setMovements] = useState<DashboardInventoryMovement[]>([])
+  const [expirationAlerts, setExpirationAlerts] = useState<ExpirationAlert[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -106,19 +129,21 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const { start, end } = getRangeDates(range)
       const today = formatDateKey(new Date())
 
-      const [kpisResp, alertsResp, trendResp, topProductsResp, movementsResp] = await Promise.all([
+      const [kpisResp, alertsResp, trendResp, topProductsResp, movementsResp, expirationResp] = await Promise.all([
         dashboardApi.getKpis({ date: today }),
         dashboardApi.getAlerts({ limit: 30 }),
         dashboardApi.getSalesTrend({ startDate: start, endDate: end }),
         dashboardApi.getTopProducts({ startDate: start, endDate: end, limit: 5 }),
         dashboardApi.getInventoryMovements({ date: today, limit: 15 }),
+        dashboardApi.getExpirationAlerts({ limit: 50 }),
       ])
 
       setKpis(kpisResp)
       setAlerts(alertsResp || [])
-      setTrend(trendResp || [])
+      setTrend(fillTrendGaps(start, end, trendResp || []))
       setTopProducts(topProductsResp || [])
       setMovements(movementsResp || [])
+      setExpirationAlerts(expirationResp || [])
       setLastUpdated(new Date())
     } catch (err) {
       if ((err as any)?.name === 'CanceledError') return
@@ -156,6 +181,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       trend,
       topProducts,
       movements,
+      expirationAlerts,
       loading,
       refreshing,
       error,
@@ -172,6 +198,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       lastUpdated,
       loading,
       movements,
+      expirationAlerts,
       range,
       refreshing,
       topProducts,

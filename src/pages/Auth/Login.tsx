@@ -6,7 +6,8 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Button } from '../../components/ui/button'
 import { showError, showLoading, closeLoading } from '../../lib/sweet-alert'
-import { LogIn } from 'lucide-react'
+import { LogIn, Eye, EyeOff } from 'lucide-react'
+import { AuroraBackground } from '../../components/ui/aurora-background'
 
 const parseAuthErrorMessage = (error: any): string => {
   const raw = error?.response?.data?.message ?? error?.response?.data?.error ?? error?.message
@@ -29,6 +30,7 @@ const parseAuthErrorMessage = (error: any): string => {
 const Login: React.FC = () => {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const { login } = useContext(AuthContext)
   const navigate = useNavigate()
@@ -56,8 +58,9 @@ const Login: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-secondary">
-      <div className="w-full max-w-md">
+    <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-tertiary">
+      <AuroraBackground className="opacity-90" />
+      <div className="relative z-10 w-full max-w-md">
         <Card className="border-0 shadow-xl">
           <CardHeader className="space-y-2 bg-gradient-to-r from-primary to-primary/90 text-white rounded-t-lg">
             <div className="flex items-center justify-center mb-2">
@@ -92,15 +95,26 @@ const Login: React.FC = () => {
                 <Label htmlFor="password" className="text-foreground font-medium">
                   Contraseña
                 </Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="Ingresa tu contraseña"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={loading}
-                  className="h-10 border-border focus:ring-primary"
-                />
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Ingresa tu contraseña"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={loading}
+                    className="h-10 border-border focus:ring-primary pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    tabIndex={-1}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-foreground/50 hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               {/* Botón Iniciar Sesión */}

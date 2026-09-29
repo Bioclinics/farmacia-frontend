@@ -4,7 +4,8 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '../co
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { DashboardProvider, useDashboard } from '../context/DashboardContext'
-import { Loader2, RefreshCw, TrendingUp, AlertTriangle } from 'lucide-react'
+import { NumberTicker } from '../components/ui/number-ticker'
+import { Loader2, RefreshCw, TrendingUp, AlertTriangle, CalendarClock } from 'lucide-react'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -150,7 +151,7 @@ const KpiRow: React.FC = () => {
           <CardDescription>Transacciones registradas</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{kpis.salesToday}</div>
+          <div className="text-2xl font-bold"><NumberTicker value={kpis.salesToday} /></div>
         </CardContent>
       </Card>
 
@@ -160,7 +161,7 @@ const KpiRow: React.FC = () => {
           <CardDescription>Total facturado</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{formatCurrency(kpis.revenueToday)}</div>
+          <div className="text-2xl font-bold"><NumberTicker value={kpis.revenueToday} prefix="Bs " decimals={2} /></div>
         </CardContent>
       </Card>
 
@@ -170,7 +171,7 @@ const KpiRow: React.FC = () => {
           <CardDescription>Número de ventas</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{kpis.salesThisMonth}</div>
+          <div className="text-2xl font-bold"><NumberTicker value={kpis.salesThisMonth} /></div>
         </CardContent>
       </Card>
 
@@ -180,7 +181,7 @@ const KpiRow: React.FC = () => {
           <CardDescription>Hoy</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{formatCurrency(kpis.averageTicketToday)}</div>
+          <div className="text-2xl font-bold"><NumberTicker value={kpis.averageTicketToday} prefix="Bs " decimals={2} /></div>
         </CardContent>
       </Card>
 
@@ -190,7 +191,7 @@ const KpiRow: React.FC = () => {
           <CardDescription>Activos</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{kpis.catalogProducts}</div>
+          <div className="text-2xl font-bold"><NumberTicker value={kpis.catalogProducts} /></div>
         </CardContent>
       </Card>
 
@@ -206,7 +207,7 @@ const KpiRow: React.FC = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="text-2xl font-bold">{kpis.lowStockProducts}</div>
+          <div className="text-2xl font-bold"><NumberTicker value={kpis.lowStockProducts} /></div>
         </CardContent>
       </Card>
     </div>
@@ -347,6 +348,70 @@ const InventoryAlertsAndTrend: React.FC = () => {
   )
 }
 
+const ExpirationAlertsCard: React.FC = () => {
+  const { expirationAlerts, loading } = useDashboard()
+
+  const styleFor = (severity: 'expired' | 'critical' | 'warning') => {
+    if (severity === 'expired') return 'border-red-400 bg-red-100'
+    if (severity === 'critical') return 'border-orange-300 bg-orange-50'
+    return 'border-yellow-300 bg-yellow-50'
+  }
+  const labelFor = (severity: 'expired' | 'critical' | 'warning') => {
+    if (severity === 'expired') return 'Vencido'
+    if (severity === 'critical') return 'Prioridad de venta'
+    return 'Por vencer'
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <CalendarClock className="w-5 h-5 text-primary" />
+          Caducidad de lotes
+        </CardTitle>
+        <CardDescription>
+          Amarillo: vence en ≤3 meses · Naranja: prioridad de venta (≤1 mes) · Rojo: vencido
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading && expirationAlerts.length === 0 ? (
+          <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div key={idx} className="h-12 rounded-lg bg-muted animate-pulse" />
+            ))}
+          </div>
+        ) : expirationAlerts.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No hay lotes próximos a caducar. 👍</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-auto pr-1">
+            {expirationAlerts.map((a) => (
+              <div
+                key={a.lotId}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-sm ${styleFor(a.severity)}`}
+              >
+                <div className="flex flex-col min-w-0">
+                  <span className="font-medium truncate" title={a.productName}>{a.productName}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {a.lotCode ? `Lote ${a.lotCode} · ` : ''}Cad: {a.expirationDate}
+                  </span>
+                </div>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  <Badge variant="outline" className="text-[11px]">
+                    {labelFor(a.severity)}
+                  </Badge>
+                  <span className="text-[11px] text-muted-foreground">
+                    {a.daysToExpire < 0 ? 'vencido' : `${a.daysToExpire} días`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 const BottomRow: React.FC = () => {
   const { topProducts, movements, loading } = useDashboard()
 
@@ -469,6 +534,7 @@ const DashboardContent: React.FC = () => {
       <TopRow />
       <KpiRow />
       <InventoryAlertsAndTrend />
+      <ExpirationAlertsCard />
       <BottomRow />
     </div>
   )

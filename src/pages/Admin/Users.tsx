@@ -6,8 +6,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
 import { Card } from '../../components/ui/card'
 import { Badge } from '../../components/ui/badge'
-import { confirmDelete, showError, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
-import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Search, Loader2 } from 'lucide-react'
+import { confirmDelete, showError, showApiError, showLoading, closeLoading, showSuccess } from '../../lib/sweet-alert'
+import { Plus, Edit2, Trash2, CheckCircle2, XCircle, Search, Loader2, Eye, EyeOff } from 'lucide-react'
 
 const Users: React.FC = () => {
   const [items, setItems] = useState<any[]>([])
@@ -21,6 +21,7 @@ const Users: React.FC = () => {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<number>(3) // default staff
+  const [showPwd, setShowPwd] = useState(false)
 
   const fetch = async () => {
     setLoading(true)
@@ -72,9 +73,15 @@ const Users: React.FC = () => {
       showError('Campos requeridos', 'Nombre, email y usuario son obligatorios')
       return
     }
-    if (!editing && password.trim().length < 6) {
-      showError('Contraseña inválida', 'Mínimo 6 caracteres')
-      return
+    if (!editing) {
+      const pwd = password.trim()
+      if (pwd.length < 8 || !/[A-Za-z]/.test(pwd) || !/\d/.test(pwd)) {
+        showError(
+          'Contraseña insegura',
+          'Debe tener al menos 8 caracteres e incluir letras y números (evita claves como "1234").',
+        )
+        return
+      }
     }
     try {
       showLoading()
@@ -89,9 +96,9 @@ const Users: React.FC = () => {
       closeLoading()
       setShowForm(false)
       fetch()
-    } catch (err: any) {
+    } catch (err) {
       closeLoading()
-      showError('Error', err?.message || 'Error guardando usuario')
+      showApiError('Error', err, 'Error guardando usuario')
     }
   }
 
@@ -105,9 +112,9 @@ const Users: React.FC = () => {
       closeLoading()
       showSuccess('Usuario eliminado')
       fetch()
-    } catch (err: any) {
+    } catch (err) {
       closeLoading()
-      showError('Error', err?.message || 'Error eliminando usuario')
+      showApiError('Error', err, 'Error eliminando usuario')
     }
   }
 
@@ -132,8 +139,8 @@ const Users: React.FC = () => {
         await showSuccess('Usuario activado')
       }
       fetch()
-    } catch (err: any) {
-      showError('Error', err?.message || 'Error cambiando estado')
+    } catch (err) {
+      showApiError('Error', err, 'Error cambiando estado')
       // revert optimistic change on error
       setItems(prev => prev.map(item => {
         const itemId = item.id_user || item.id
@@ -258,7 +265,24 @@ const Users: React.FC = () => {
             {!editing && (
               <div className="space-y-2">
                 <label className="text-sm font-medium">Contraseña *</label>
-                <Input type="password" value={password} onChange={e => setPassword(e.target.value)} />
+                <div className="relative">
+                  <Input
+                    type={showPwd ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPwd(v => !v)}
+                    tabIndex={-1}
+                    aria-label={showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground">Mínimo 8 caracteres, con letras y números.</p>
               </div>
             )}
             <div className="space-y-2">
