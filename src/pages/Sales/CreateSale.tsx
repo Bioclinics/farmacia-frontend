@@ -127,6 +127,19 @@ const CreateSale: React.FC = () => {
       showError('Producto no disponible', 'Este producto no tiene stock disponible')
       return
     }
+    // Si no queda ni una caja completa, la venta por caja es imposible: hay que
+    // decidirlo aquí y no al cobrar. Si el producto es fraccionable, las unidades
+    // sueltas sí se pueden despachar; si no lo es, no hay nada que vender.
+    const unitsPerPackage = getUnitsPerPackage(p)
+    const sellsLooseUnits = isPillMedicineProduct(p)
+    if (stock < unitsPerPackage && !sellsLooseUnits) {
+      showError(
+        'Producto no disponible',
+        `Quedan ${stock} unidades y este producto solo se vende por caja de ${unitsPerPackage}. ` +
+          'Registra una entrada de inventario para poder venderlo.',
+      )
+      return
+    }
     // Prevent accidental double clicks or duplicate rapid calls
     const now = Date.now()
     const key = String(id)
@@ -150,8 +163,11 @@ const CreateSale: React.FC = () => {
         showError('Producto en carrito', 'Este producto ya está en el carrito. Ajusta la cantidad desde el panel del carrito.')
         return prev
       }
-      // saleMode es solo visual ("PACKAGE" | "UNIT") y no se envía al backend
-      return [...prev, { productId: id, idProduct: id, id_product: id, quantity: 1, price, unit_price: price, saleMode: 'PACKAGE' }]
+      // Arranca por caja salvo que no quede una caja completa: en ese caso el
+      // producto es fraccionable (lo garantiza la comprobación de arriba) y lo
+      // que sí se puede despachar son unidades sueltas.
+      const saleMode = stock >= unitsPerPackage ? 'PACKAGE' : 'UNIT'
+      return [...prev, { productId: id, idProduct: id, id_product: id, quantity: 1, price, unit_price: price, saleMode }]
     })
   }
 
@@ -349,7 +365,11 @@ const CreateSale: React.FC = () => {
                     .map((p: any) => {
                     const stock = Number(p.stock ?? 0)
                     const isActive = typeof (p.is_active ?? p.isActive) === 'boolean' ? (p.is_active ?? p.isActive) : true
-                    const unavailable = stock <= 0 || !isActive
+                    // Un producto con unidades sueltas pero sin una caja completa
+                    // solo se puede despachar si admite venta fraccionada.
+                    const unitsPerPackage = getUnitsPerPackage(p)
+                    const onlyPartialBox = stock > 0 && stock < unitsPerPackage && !isPillMedicineProduct(p)
+                    const unavailable = stock <= 0 || !isActive || onlyPartialBox
                     const inCart = items.some(it => (it.id_product ?? it.productId ?? it.idProduct) === (p.id_product ?? p.id))
                     return (
                       <div
@@ -361,7 +381,13 @@ const CreateSale: React.FC = () => {
                         <div className="flex-1">
                           <div className="font-medium text-sm text-foreground">{p.name}</div>
                           <div className={`text-xs mt-1 ${unavailable ? 'text-destructive font-medium' : 'text-foreground/60'}`}>
-                            {!isActive ? 'Desactivado' : (unavailable ? 'Sin stock' : `Stock: ${p.stock ?? '-'}`)}
+                            {!isActive
+                              ? 'Desactivado'
+                              : stock <= 0
+                                ? 'Sin stock'
+                                : onlyPartialBox
+                                  ? `Stock: ${stock} — caja incompleta (${unitsPerPackage} u)`
+                                  : `Stock: ${p.stock ?? '-'}`}
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-2">
@@ -373,14 +399,14 @@ const CreateSale: React.FC = () => {
                             className="h-8 text-xs"
                             onClick={() => addItem(p)}
                           >
-                            {!isActive ? 'No disponible' : (unavailable ? 'Agotado' : (
+                            {!isActive ? 'No disponible' : (onlyPartialBox ? 'Caja incompleta' : (unavailable ? 'Agotado' : (
                               inCart ? 'En carrito' : (
                                 <>
                                   <Plus className="w-3 h-3 mr-1" />
                                   Agregar
                                 </>
                               )
-                            ))}
+                            )))}
                           </Button>
                         </div>
                       </div>

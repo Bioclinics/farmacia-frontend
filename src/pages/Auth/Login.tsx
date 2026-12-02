@@ -28,8 +28,10 @@ const parseAuthErrorMessage = (error: any): string => {
 }
 
 const Login: React.FC = () => {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
+  // Solo en desarrollo (npm run dev): precarga la cuenta de .env.local (ignorado por git) para entrar rápido.
+  // En un build de producción import.meta.env.DEV es false y el formulario sale vacío.
+  const [username, setUsername] = useState(import.meta.env.DEV ? (import.meta.env.VITE_DEV_USERNAME ?? '') : '')
+  const [password, setPassword] = useState(import.meta.env.DEV ? (import.meta.env.VITE_DEV_PASSWORD ?? '') : '')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const { login } = useContext(AuthContext)

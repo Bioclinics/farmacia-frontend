@@ -137,9 +137,14 @@ export const showLoading = (title: string = 'Cargando...') => {
 }
 
 /**
- * Cerrar el modal de carga
+ * Cerrar el modal de carga.
+ *
+ * `hideLoading()` antes de cerrar es necesario: SweetAlert2 reutiliza el mismo
+ * elemento de diálogo, así que si se abre otro inmediatamente después (por
+ * ejemplo el de error) el indicador de carga seguía dibujado dentro de él.
  */
 export const closeLoading = () => {
+  Swal.hideLoading()
   Swal.close()
 }
 

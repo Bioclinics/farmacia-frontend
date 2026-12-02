@@ -303,7 +303,9 @@ const AuditLogs: React.FC = () => {
 
   const fetchProductsMap = async () => {
     try {
-      const res = await productsApi.list({ limit: 1000 })
+      // 500 es el máximo que admite el backend (PaginationDto: @Max(500));
+      // pedir más devolvía 400 Bad Request y dejaba el mapa de nombres vacío.
+      const res = await productsApi.list({ limit: 500 })
       const arr = (res?.data ?? (Array.isArray(res) ? res : [])) as any[]
       const map: ProductMap = {}
       arr.forEach((p) => {
